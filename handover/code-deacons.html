@@ -1,0 +1,1716 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>안수집사회 대시보드 코드 전문 (Code.gs) — KCPC 인수인계</title>
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{font-family:-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+ margin:0 auto;max-width:880px;padding:24px 18px 48px;line-height:1.65;font-size:16px;
+ background:#fff;color:#1c1c1c}
+@media (prefers-color-scheme:dark){body{background:#17181a;color:#e8e6e0}
+ a{color:#8ec1ff} code,pre{background:#26282c}
+ nav.top{border-color:#444}}
+a{color:#0b57d0}
+nav.top{display:flex;gap:14px;flex-wrap:wrap;border-bottom:2px solid #e7e2d6;padding-bottom:10px;margin-bottom:20px;font-weight:600}
+nav.top a{text-decoration:none}
+h1{font-size:26px;line-height:1.3}
+code{background:#f3f0e8;padding:1px 5px;border-radius:4px;font-size:.92em}
+pre{background:#f3f0e8;padding:12px;border-radius:8px;overflow-x:auto;font-size:12.5px;line-height:1.5}
+pre code{background:none;padding:0}
+footer{margin-top:56px;border-top:1px solid #e7e2d6;padding-top:12px;font-size:13px;opacity:.75;text-align:center}
+.src{font-size:13px;opacity:.75}
+</style>
+</head>
+<body>
+<nav class="top">
+<a href="./">시작 안내 (전체)</a>
+<a href="deacons.html">안수집사회 대시보드</a>
+<a href="code-deacons.html">대시보드 코드 전문</a>
+<a href="soonjang.html">순장 서포트 앱</a>
+<a href="../fy2027-report/">공개 회계보고</a>
+</nav>
+<h1>안수집사회 대시보드 코드 전문 (Code.gs)</h1>
+<p><strong>기준: 라이브 v86 / Apps Script Version 157, 2026-12-26 기준.</strong> 아래는 라이브 배포본과 같은 Code.gs 전문입니다. 저장소 <a href="https://github.com/kcpc-apps/kcpc-deacons-dashboard">kcpc-apps/kcpc-deacons-dashboard</a>의 Code.gs와 같은 내용이며, 로그인 없이 코드 전체를 읽을 수 있게 공개한 사본입니다.</p>
+<p>이 페이지는 읽는 용도입니다. 코드를 바꿀 때는 저장소의 파일을 전체 교체하는 방식으로만 하고, 절차는 <a href="deacons.html#sop">운영 SOP</a> 5장(코드 배포 절차)과 5-1장(홈 안내 카드 추가 절차)을 따릅니다.</p>
+<pre><code>/**
+ * KCPC 안수집사회 대시보드 v0.2 (문지기 + 단계 A) + kcpc.org 안내 문구 패치
+ * (원본에 허용 명단 외 계정의 안내 메시지를 추가한 최소 패치 — 로직 변경 없음)
+ *
+ * 배포: Web app / Execute as: Me / Who has access: Anyone within Korean Central Presbyterian Church
+ * 방문자의 이메일 주소(1개)만 확인해 허용 명단과 대조하고 접속을 기록한다.
+ * 메일함, 연락처, 드라이브는 읽지 않는다. 회계 보고서는 같은 구글 시트의 Report 탭에 보관한다.
+ */
+
+// ===== 설정: 임기 교체 시 여기만 수정 =====
+var CONTACT_EMAIL = 'deacon.mng@kcpc.org';   // 화면에 보이는 문의처 (그룹 메일)
+var ADMIN_EMAIL = 'youngmin.ma@kcpc.org';    // 업로드, 저장 권한 계정 (화면에 표시하지 않음)
+var ORG_NAME = 'FY2027 KCPC Ordained Deacons Leadership';
+var TIMEZONE = 'America/New_York';
+var SHEET_NAME = '안수집사회 대시보드 접근 기록';
+var PAY_URL = 'https://www.zeffy.com/en-US/ticketing/kcpc-ordained-deacons-fy2027-membership';
+var REPORT_CHUNK = 40000; // 시트 셀 한도(50,000자)보다 작게 나눠 저장
+// =========================================
+
+var PROP_ID = 'GATE_SPREADSHEET_ID';
+
+/** 처음 1회, 그리고 버전 올린 뒤 1회 직접 실행. 여러 번 눌러도 안전하다. */
+function setup() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty(PROP_ID);
+  var ss;
+  if (id) {
+    ss = SpreadsheetApp.openById(id);
+  } else {
+    ss = SpreadsheetApp.create(SHEET_NAME);
+    ss.getSheets()[0].setName('Allowlist');
+    props.setProperty(PROP_ID, ss.getId());
+  }
+  var allow = ss.getSheetByName('Allowlist');
+  if (!allow.getRange('A1').getValue()) {
+    allow.getRange('A1').setValue('email').setFontWeight('bold');
+  }
+  if (!ss.getSheetByName('AccessLog')) {
+    var log = ss.insertSheet('AccessLog');
+    log.getRange('A1:C1').setValues([['time', 'email', 'status']]).setFontWeight('bold');
+    log.setFrozenRows(1);
+  }
+  if (!ss.getSheetByName('Data')) {
+    var d = ss.insertSheet('Data');
+    d.getRange('A1:B1').setValues([['key', 'value']]).setFontWeight('bold');
+    d.getRange('A2:B6').setValues([
+      ['target', 88],
+      ['paid_count', 1],
+      ['paid_total', 130],
+      ['as_of', '2026-10-11'],
+      ['pay_link_enabled', 'FALSE']
+    ]);
+    d.getRange('D1').setValue('설명: paid_count/paid_total/as_of를 갱신하면 대시보드 숫자가 바뀐다. pay_link_enabled를 TRUE로 바꾸면 "회비 납부하기" 버튼이 켜진다.');
+  }
+  Logger.log('시트: ' + ss.getUrl());
+}
+
+function getSs_() {
+  var id = PropertiesService.getScriptProperties().getProperty(PROP_ID);
+  return id ? SpreadsheetApp.openById(id) : null;
+}
+
+function readAllowlist_() {
+  var ss = getSs_();
+  if (!ss) return [];
+  var sh = ss.getSheetByName('Allowlist');
+  var last = sh.getLastRow();
+  if (last &lt; 2) return [];
+  return sh.getRange(2, 1, last - 1, 1).getValues()
+    .map(function (r) { return String(r[0]).toLowerCase().trim(); })
+    .filter(function (s) { return s; });
+}
+
+function readData_() {
+  var out = { target: 88, paid_count: 0, paid_total: 0, as_of: '', pay_link_enabled: false, signup_url: '', signup_count: 0, ticket_url: '', bank_balance: null, bank_as_of: '', updated: '' };
+  try {
+    var ss = getSs_();
+    var sh = ss &amp;&amp; ss.getSheetByName('Data');
+    if (!sh || sh.getLastRow() &lt; 2) return out;
+    sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) {
+      var k = String(r[0]).trim(), v = r[1];
+      if (k === 'as_of' || k === 'bank_as_of' || k === 'updated') {
+        out[k] = (v instanceof Date) ? Utilities.formatDate(v, TIMEZONE, 'yyyy-MM-dd') : String(v);
+      } else if (k === 'pay_link_enabled') {
+        out.pay_link_enabled = String(v).toLowerCase() === 'true';
+      } else if (k === 'signup_url' || k === 'ticket_url') {
+        out[k] = String(v).trim();
+      } else if (k === 'target' || k === 'paid_count' || k === 'paid_total' || k === 'signup_count' || k === 'bank_balance') {
+        out[k] = Number(v) || 0;
+      }
+    });
+  } catch (e) {
+    console.error('data read failed: ' + e);
+  }
+  return out;
+}
+
+function writeLog_(email, status) {
+  try {
+    var ss = getSs_();
+    if (!ss) return;
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      var t = Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
+      ss.getSheetByName('AccessLog').appendRow([t, email || '(unknown)', status]);
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (e) {
+    console.error('log failed: ' + e);
+  }
+}
+
+var LANG_ = 'ko';
+var MEMBERVIEW_ = false;
+var ISOFFICER_ = false;
+var CURPAGE_ = 'home';
+var CURQS_ = '';
+var ROLE_EN_ = { '회장': 'President', '부회장': 'Vice President', '총무': 'General Affairs', '회계': 'Treasurer', '서기': 'Secretary', '기획': 'Planning' };
+var FY26_DUES_BASES_ = ['이재성', '이병준', '마영민', '정요셉', '신동의', '오영호', '김주동', '이경훈', '박재윤', '임재윤', '민승기', '권순민', '서성의', '최혜웅', '최준호', '이동민', '김성덕', '장응범', '박앤디', '신철우', '류충렬', '이종성', '이태영', '김종준', '이준표', '김인', '이상민', '김기원', '김신동', '서창덕', '한상필', '김연왕', '김동현', '이승열', '노영호', '박응석', '배인덕', '장엄한', '김용기'];  // FY2026 회비 납부자 39명 (감사 원장 기준, 이름의 숫자 접미사 제거)
+function t_(ko, en) { return LANG_ === 'en' ? en : ko; }
+function lq_() { return (LANG_ === 'en' ? '&amp;lang=en' : '') + vq_(); }
+function vq_() { return MEMBERVIEW_ ? '&amp;view=member' : ''; }
+function effOfficer_(email) { return isOfficer_(email) &amp;&amp; !MEMBERVIEW_; }
+function foot_() { return '&lt;p class="foot"&gt;' + t_('문의: ', 'Contact: ') + esc_(CONTACT_EMAIL) + '&lt;/p&gt;'; }
+function role_(r) { return LANG_ === 'en' ? (ROLE_EN_[r] || r) : r; }
+function langBar_() {
+  var base = baseUrl_();
+  function u(l) {
+    var qs = '?page=' + CURPAGE_ + CURQS_ + (l === 'en' ? '&amp;lang=en' : '') + vq_();
+    return esc_(base ? base + qs : qs);
+  }
+  var ko = LANG_ === 'ko' ? '&lt;b&gt;한글&lt;/b&gt;' : '&lt;a target="_top" href="' + u('ko') + '"&gt;한글&lt;/a&gt;';
+  var en = LANG_ === 'en' ? '&lt;b&gt;EN&lt;/b&gt;' : '&lt;a target="_top" href="' + u('en') + '"&gt;EN&lt;/a&gt;';
+  return '&lt;div class="langb"&gt;' + en + ' · ' + ko + '&lt;/div&gt;';
+}
+
+function doGet(e) {
+  LANG_ = (e &amp;&amp; e.parameter &amp;&amp; e.parameter.lang === 'en') ? 'en' : 'ko';
+  var email = '';
+  try {
+    email = String(Session.getActiveUser().getEmail() || '').toLowerCase().trim();
+  } catch (err) {}
+
+  var page = (e &amp;&amp; e.parameter &amp;&amp; e.parameter.page) || 'home';
+  CURPAGE_ = page;
+  CURQS_ = '';
+  if (page === 'year') CURQS_ = '&amp;fy=' + encodeURIComponent((e &amp;&amp; e.parameter &amp;&amp; e.parameter.fy) || '');
+  if ((page === 'report' || page === 'financial-report') &amp;&amp; e &amp;&amp; e.parameter &amp;&amp; e.parameter.from === 'dashboard') CURQS_ = '&amp;from=dashboard';
+  var status;
+  if (!email) {
+    status = 'UNKNOWN';
+  } else if (readAllowlist_().indexOf(email) !== -1) {
+    status = 'ALLOWED';
+  } else {
+    status = 'DENIED';
+  }
+
+  ISOFFICER_ = (status === 'ALLOWED') &amp;&amp; isOfficer_(email);
+  MEMBERVIEW_ = ISOFFICER_ &amp;&amp; !!(e &amp;&amp; e.parameter &amp;&amp; e.parameter.view === 'member');
+
+  var out;
+  if (status !== 'ALLOWED') {
+    writeLog_(email, status);
+    out = wrap_(renderDenied_(email));
+  } else if (page === 'report' || page === 'financial-report') {
+    if (effOfficer_(email)) {
+      writeLog_(email, 'REPORT_VIEW');
+      return reportPage_(!!(e &amp;&amp; e.parameter &amp;&amp; e.parameter.from === 'dashboard'), email);
+    }
+    writeLog_(email, 'REPORT_DENIED');
+    return wrap_(renderOfficerOnly_());
+  } else if (page === 'member-report') {
+    writeLog_(email, 'MEMBER_REPORT_VIEW');
+    return memberReportPage_();
+  } else if (page === 'members') {
+    writeLog_(email, 'MEMBERS_VIEW');
+    return wrap_(renderMembers_());
+  } else if (page === 'officers') {
+    writeLog_(email, 'OFFICERS_VIEW');
+    return wrap_(renderOfficers_(email));
+  } else if (page === 'events') {
+    if (effOfficer_(email)) {
+      writeLog_(email, 'EVENTS_VIEW');
+      return wrap_(renderEvents_());
+    }
+    writeLog_(email, 'EVENTS_DENIED');
+    return wrap_(renderOfficerOnly_());
+  } else if (page === 'year') {
+    if (effOfficer_(email)) {
+      writeLog_(email, 'YEAR_VIEW');
+      return wrap_(renderYear_((e &amp;&amp; e.parameter &amp;&amp; e.parameter.fy) || ''));
+    }
+    writeLog_(email, 'YEAR_DENIED');
+    return wrap_(renderOfficerOnly_());
+  } else if (page === 'resources') {
+    if (effOfficer_(email)) {
+      writeLog_(email, 'RESOURCES_VIEW');
+      return wrap_(renderResources_());
+    }
+    writeLog_(email, 'RESOURCES_DENIED');
+    return wrap_(renderOfficerOnly_());
+  } else if (page === 'playbook') {
+    if (effOfficer_(email)) {
+      writeLog_(email, 'PLAYBOOK_VIEW');
+      return wrap_(renderPlaybookFull_());
+    }
+    writeLog_(email, 'PLAYBOOK_DENIED');
+    return wrap_(renderOfficerOnly_());
+  } else if (page === 'first30') {
+    if (effOfficer_(email)) {
+      writeLog_(email, 'FIRST30_VIEW');
+      return wrap_(renderFirst30_());
+    }
+    writeLog_(email, 'FIRST30_DENIED');
+    return wrap_(renderOfficerOnly_());
+  } else if (page === 'numbers') {
+    if (effOfficer_(email)) {
+      writeLog_(email, 'NUMBERS_VIEW');
+      return wrap_(renderNumbers_());
+    }
+    writeLog_(email, 'NUMBERS_DENIED');
+    return wrap_(renderOfficerOnly_());
+  } else if (page === 'handover') {
+    if (effOfficer_(email)) {
+      writeLog_(email, 'HANDOVER_VIEW');
+      return wrap_(renderHandover_());
+    }
+    writeLog_(email, 'HANDOVER_DENIED');
+    return wrap_(renderOfficerOnly_());
+  } else if (page === 'fff') {
+    if (effOfficer_(email)) {
+      writeLog_(email, 'FFF_VIEW');
+      return wrap_(renderFFF_());
+    }
+    writeLog_(email, 'FFF_DENIED');
+    return wrap_(renderOfficerOnly_());
+  } else if (page === 'dues') {
+    if (effOfficer_(email)) {
+      writeLog_(email, 'DUES_VIEW');
+      return wrap_(renderDues_());
+    }
+    writeLog_(email, 'DUES_DENIED');
+    return wrap_(renderOfficerOnly_());
+  } else if (page === 'upload' &amp;&amp; email === ADMIN_EMAIL.toLowerCase()) {
+    return wrap_(renderUpload_());
+  } else {
+    writeLog_(email, 'ALLOWED');
+    out = wrap_(renderHome_(email));
+  }
+  return out;
+}
+
+function wrap_(html) {
+  return HtmlService.createHtmlOutput(html)
+    .setTitle(t_('KCPC 안수집사회', 'KCPC Ordained Deacons'))
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function esc_(s) {
+  return String(s).replace(/[&amp;&lt;&gt;"']/g, function (c) {
+    return { '&amp;': '&amp;amp;', '&lt;': '&amp;lt;', '&gt;': '&amp;gt;', '"': '&amp;quot;', "'": '&amp;#39;' }[c];
+  });
+}
+
+function money_(n) {
+  return '$' + Number(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',').replace(/\.00$/, '');
+}
+
+function baseUrl_() {
+  try { return ScriptApp.getService().getUrl(); } catch (e) { return ''; }
+}
+
+var CSS_ =
+  ':root{--ink:#000000;--mut:#6D6D6D;--line:#E7E2D6;--in:#2FBF8F;--sky:#F26A1B;--org:#F26A1B;--beige:#EDE9DC;--gold:#D9A441}' +
+  '*{box-sizing:border-box}' +
+  'body{margin:0;color:#1A1A1A;font-family:-apple-system,"Malgun Gothic","Noto Sans KR",sans-serif;background:#FFFFFF;min-height:100vh;}' +
+  '.hdr{background:#000;}.hdrIn{max-width:620px;margin:0 auto;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;}.hdrLogo{height:38px;width:auto;display:block;}.hdrR{text-align:right;}.hdrEb{display:block;color:#fff;font-size:11px;font-weight:700;letter-spacing:.18em;margin:0 0 4px;}.langb{font-size:13px;color:#fff;}.langb a{color:#fff;opacity:.65;text-decoration:none;}.langb b{color:#fff;}' +
+  '.topbar{background:var(--beige);padding:10px 14px;font-size:14px;position:sticky;top:0;z-index:60;box-shadow:0 1px 4px rgba(0,0,0,.08);}.topbar a{color:#000;text-decoration:none;font-weight:700;}' +
+  '.wrap{max-width:620px;margin:0 auto;padding:26px 16px 40px;}' +
+  '.eb{display:inline-block;margin:0 0 10px;background:#FDE9DE;color:#D95D0B;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;letter-spacing:.3px;}' +
+  'h1{font-size:26px;line-height:1.3;margin:0 0 4px;color:#000;}h1 span,.en{font-size:15px;font-weight:500;color:var(--mut);}' +
+  '.sub{font-size:13px;color:var(--mut);margin:0 0 20px;}' +
+  '.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;margin:0 0 16px;box-shadow:0 1px 3px rgba(0,0,0,.05);}' +
+  '.card h2{font-size:17px;margin:0 0 10px;color:#000;}.card h2 span{font-size:14px;font-weight:500;color:var(--mut);}' +
+  '.big{font-size:30px;font-weight:700;line-height:1.2;color:#000;}.big small{font-size:14px;font-weight:500;color:var(--mut);}' +
+  '.row{display:flex;gap:24px;flex-wrap:wrap;}.muted{font-size:13px;color:var(--mut);margin:8px 0 0;}' +
+  '.btn{display:block;text-align:center;background:var(--ink);color:#fff;text-decoration:none;border-radius:999px;padding:13px 20px;margin-top:14px;font-weight:700;}' +
+  '.btn.pri{background:var(--org);}.btn.off{background:var(--beige);color:var(--mut);border:1px solid var(--line);}.foot{font-size:13px;color:var(--mut);line-height:1.6;margin-top:22px;text-align:center;}' +
+  '.org{text-align:center;font-size:12px;color:var(--mut);letter-spacing:.3px;margin:18px 0 6px;}' +
+  '.ftr{background:#000;color:#fff;text-align:center;padding:30px 16px 26px;}.ftrLogo{width:250px;max-width:80%;height:auto;}.ftrOrg{font-size:13px;font-weight:700;color:#fff;margin:14px 0 4px;}.ftrMail{font-size:13px;font-weight:700;color:var(--gold);margin:0;}' +
+  '@media (max-width:480px){.hdrEb{display:none}}' +
+  '.statgrid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:4px 0 6px}' +
+  '.statgrid&gt;div{background:#fff;padding:12px 14px}' +
+  '.sgNum{font-size:24px;font-weight:800;color:#000;line-height:1.15}.sgNum small{font-size:14px;font-weight:500;color:var(--mut)}' +
+  '.sgLab{font-size:12.5px;color:var(--mut);margin-top:2px}' +
+  '.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 16px}' +
+  '.tile{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.05);text-decoration:none;color:#1A1A1A;display:block}' +
+  '.tile b{font-size:16px;color:#000;display:block;margin:0 0 4px}' +
+  '.tile span{font-size:12.5px;color:var(--mut);line-height:1.45;display:block}' +
+  '.tile .arr{color:var(--org);font-weight:800;font-size:15px;margin-top:8px}' +
+  '.attn{border:1px solid #F5C6A8;background:#FFF7F1;border-radius:18px;padding:16px 18px;margin:0 0 16px}' +
+  '.attn p{font-size:15px;line-height:1.55;margin:6px 0 0}.attn b{color:#B34A00}.attn a{color:#B34A00;font-weight:800;text-decoration:none;white-space:nowrap}' +
+  '.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}' +
+  '.chip{border:1px solid var(--line);border-radius:12px;padding:8px 10px}.chip b{font-size:14px;color:#000;display:block}.chip span{font-size:11px;color:var(--mut);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+  '@media (max-width:480px){.chips{grid-template-columns:repeat(2,1fr)}}' +
+  '.morePaid summary{cursor:pointer;list-style:none}.morePaid summary::-webkit-details-marker{display:none}' +
+  'p{font-size:16px;line-height:1.6;}' +
+  '@media (prefers-color-scheme:dark){:root{--ink:#F2F0EA;--mut:#A6A198;--line:#3C3A30;--beige:#24231B}' +
+  'body{background:#141412;color:#ECEAE2}' +
+  '.card{background:#1F1F1D;box-shadow:none}.card h2{color:#fff}h1{color:#fff}.big{color:#fff}.sgNum{color:#fff}' +
+  '.statgrid&gt;div{background:#1F1F1D}.tile{background:#1F1F1D;color:#ECEAE2}.tile b{color:#fff}.chip b{color:#fff}' +
+  '.eb{background:#3B2413;color:#F6A76C}.attn{background:#2A1D13;border-color:#6B4226}.attn b,.attn a{color:#F6A76C}' +
+  '.btn{background:#ECEAE2;color:#141412}.btn.pri{background:var(--org);color:#fff}' +
+  '.topbar a{color:#F2F0EA}.card a:not(.btn):not(.tile){color:#F08A3C}' +
+  '.sb{background:#1F1F1D!important;color:#ECEAE2!important;border-color:#3C3A30!important}' +
+  '.secH{color:#F2F0EA!important}.vbar{background:#24231B!important;color:#ECEAE2}.vbar a{color:#F2F0EA!important}' +
+  'a[href^="mailto:"]{color:#F08A3C!important}' +
+  'input,select,textarea{background:#1F1F1D;color:#ECEAE2;border-color:#3C3A30}}';
+
+var PUB_DARK_ = '&lt;style&gt;@media (prefers-color-scheme:dark){' +
+  'body{background:#141412!important;color:#ECEAE2}' +
+  '.card{background:#1F1F1D!important;border-color:#3C3A30!important}' +
+  '.bal-k,.cap,.ld,.ls,.lbal,th{color:#A6A198!important}' +
+  '.note{color:#CFCBC0!important}' +
+  '.flow{border-color:#2C2B25!important}.flow div{border-color:#2C2B25!important}' +
+  'td{border-color:#2C2B25!important}th{border-bottom-color:#3C3A30!important}' +
+  '.lrow{border-color:#2C2B25!important}' +
+  '.chip{background:#24231B!important;border-color:#3C3A30!important}.chip span{color:#A6A198!important}' +
+  '.lamt.plus{color:#4ADE80!important}' +
+  '}&lt;/style&gt;';
+var OFF_DARK_ = '&lt;style&gt;@media (prefers-color-scheme:dark){' +
+  ':root{--ink:#E9EEF6;--mut:#97A5BC;--line:#2B3648;--bg:#0E1320;--card:#182031}' +
+  'body{background:#0E1320!important;color:#E9EEF6}' +
+  '.card{box-shadow:none}' +
+  'header .eyebrow{background:#182031}' +
+  '.tabs{background:linear-gradient(180deg,#0E1320F2 70%,#0E132000)}' +
+  '.tab{background:#182031}' +
+  '.tab[aria-selected=true]{background:#E9EEF6;color:#10182A;border-color:#E9EEF6}' +
+  '.hero{background:#182031}' +
+  '.tag.in{background:#0C352A;color:#5EEAD4}.tag.out{background:#3D1E12;color:#FDA488}' +
+  '.cat-card{background:#1B2436!important}.dc{background:#182031!important}.f{background:#182031!important;color:#E9EEF6!important}' +
+  '.combo{background:#2A1D13!important;color:#F6A76C!important}' +
+  '}&lt;/style&gt;';
+
+function backBar_(base) {
+  return '&lt;div class="topbar"&gt;&lt;a target="_top" href="' + esc_(base + (LANG_ === 'en' ? '?lang=en' : '')) + '"&gt;' + t_('&amp;larr; 대시보드', '&amp;larr; Dashboard') + '&lt;/a&gt;&lt;/div&gt;';
+}
+
+var LOGO_HDR_ = 'data:image/webp;base64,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';
+var LOGO_FTR_ = 'data:image/webp;base64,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';
+function headerBar_() {
+  return '&lt;div class="hdr"&gt;&lt;div class="hdrIn"&gt;&lt;img class="hdrLogo" src="' + LOGO_HDR_ + '" alt="Korean Central Presbyterian Church"&gt;&lt;div class="hdrR"&gt;&lt;span class="hdrEb"&gt;' + t_('FY2027 안수집사회', 'FY2027 ORDAINED DEACONS') + '&lt;/span&gt;' + langBar_() + updLine_() + '&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;';
+}
+function updLine_() {
+  var last = '';
+  try {
+    var d = readData_();
+    [d.as_of, d.bank_as_of, d.updated].forEach(function (x) { if (x &amp;&amp; x &gt; last) last = x; });
+  } catch (err) {}
+  if (!last) return '';
+  var disp = String(last).replace(/-/g, '.');
+  return '&lt;div style="font-size:10px;color:#9AA0AE;margin-top:3px;"&gt;' + t_('마지막 업데이트 ' + disp, 'Last updated ' + disp) + '&lt;/div&gt;';
+}
+function footerBar_() {
+  return '&lt;div class="ftr"&gt;&lt;img class="ftrLogo" src="' + LOGO_FTR_ + '" alt="Korean Central Presbyterian Church"&gt;&lt;p class="ftrOrg"&gt;' + ORG_NAME + '&lt;/p&gt;&lt;p class="ftrMail"&gt;Deacon.mng@kcpc.org&lt;/p&gt;&lt;/div&gt;';
+}
+function viewBar_() {
+  if (!ISOFFICER_) return '';
+  var base = baseUrl_();
+  var qs = '?page=' + CURPAGE_ + CURQS_ + (LANG_ === 'en' ? '&amp;lang=en' : '');
+  if (MEMBERVIEW_) {
+    return '&lt;div style="background:#F26A1B;color:#fff;padding:9px 14px;font-family:sans-serif;font-size:13.5px;font-weight:700;text-align:center;"&gt;' +
+      t_('비임원용으로 미리보는 중입니다', 'Previewing the non-officer view') +
+      ' · &lt;a target="_top" href="' + esc_(base ? base + qs : qs) + '" style="color:#fff;text-decoration:underline;"&gt;' + t_('임원용으로 돌아가기', 'Back to officer view') + '&lt;/a&gt;&lt;/div&gt;';
+  }
+  return '&lt;div class="vbar" style="background:#EDE9DC;padding:7px 14px;font-family:sans-serif;font-size:13px;text-align:center;"&gt;' +
+    t_('임원용으로 보는 중입니다', 'Officer view') +
+    ' · &lt;a target="_top" href="' + esc_((base ? base + qs : qs) + '&amp;view=member') + '" style="color:#000;font-weight:700;"&gt;' + t_('비임원용으로 미리보기', 'Preview as non-officer') + '&lt;/a&gt;&lt;/div&gt;';
+}
+function page_(inner, top) {
+  return '&lt;!doctype html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;&lt;style&gt;' + CSS_ + '&lt;/style&gt;&lt;/head&gt;&lt;body&gt;' +
+    headerBar_() + viewBar_() + (top || '') + '&lt;div class="wrap"&gt;' + inner + '&lt;/div&gt;' + footerBar_() + '&lt;/body&gt;&lt;/html&gt;';
+}
+
+function renderDenied_(email) {
+  var c = esc_(CONTACT_EMAIL);
+  var offList = '';
+  try {
+    offList = readOfficers_().filter(function (o) { return o.em; }).map(function (o) {
+      return esc_(o.role) + ' ' + esc_(o.ko) + ' · ' + esc_(o.em);
+    }).join('&lt;br&gt;');
+  } catch (err) {}
+  var isKcpc = email &amp;&amp; /@kcpc\.org$/i.test(email);
+  var hr = '&lt;hr style="border:none;border-top:1px solid var(--line);margin:28px 0;"&gt;';
+
+  var btns = '';
+  if (!isKcpc) {
+    btns = '&lt;p&gt;&lt;a class="btn" target="_blank" rel="noopener noreferrer" href="https://myaccount.google.com/"&gt;Switch Google account&lt;/a&gt;' +
+      '&lt;a class="btn" href=""&gt;Try again&lt;/a&gt;&lt;/p&gt;';
+  }
+  var ko, en;
+  if (isKcpc) {
+    ko = '&lt;h1&gt;안수집사회 대시보드에 오신 것을 환영합니다&lt;/h1&gt;' +
+      '&lt;p&gt;교회 계정으로 로그인은 되셨는데, 아직 명단에 등록이 안 된 상태입니다. 임원단에게 문의해 주시면 바로 등록해 드립니다.&lt;/p&gt;' +
+      (offList ? '&lt;p style="line-height:1.9;"&gt;' + offList + '&lt;/p&gt;' : '') +
+      '&lt;p&gt;그룹 메일: &lt;b&gt;' + c + '&lt;/b&gt;&lt;/p&gt;';
+    en = '&lt;h1&gt;Welcome to the Ordained Deacons Dashboard&lt;/h1&gt;' +
+      '&lt;p&gt;You are signed in with your church account, but your account is not on the list yet. Please contact the officers and we will add you right away.&lt;/p&gt;' +
+      (offList ? '&lt;p style="line-height:1.9;"&gt;' + offList + '&lt;/p&gt;' : '') +
+      '&lt;p&gt;Group email: &lt;b&gt;' + c + '&lt;/b&gt;&lt;/p&gt;';
+  } else {
+    ko = '&lt;h1&gt;안수집사회 대시보드에 오신 것을 환영합니다&lt;/h1&gt;' +
+      '&lt;p&gt;이곳은 KCPC 안수집사님들만 이용하실 수 있는 공간입니다. 교회 계정(kcpc.org)으로 로그인해 주시면 바로 이용하실 수 있습니다. 아래 순서대로 계정을 바꾸어 다시 접속해 주세요.&lt;/p&gt;' +
+      '&lt;p&gt;교회 계정이 없으신 안수집사님은 먼저 &lt;b&gt;ithelpdesk@kcpc.org&lt;/b&gt;로 문의해 교회 계정을 만드신 뒤, 안수집사회(&lt;b&gt;deacon.mng@kcpc.org&lt;/b&gt;)로 연락해 주세요. 확인하는 대로 열어 드리겠습니다.&lt;/p&gt;' +
+      '&lt;p&gt;1. 위 \u2018Switch Google account\u2019를 눌러 교회 계정(kcpc.org)으로 전환하세요.&lt;br&gt;' +
+      '2. 이 페이지로 돌아와 \u2018Try again\u2019을 눌러주세요.&lt;/p&gt;' +
+      '&lt;p&gt;불편을 드려서 죄송합니다.&lt;/p&gt;';
+    en = '&lt;h1&gt;Welcome to the Ordained Deacons Dashboard&lt;/h1&gt;' +
+      '&lt;p&gt;This dashboard is for KCPC ordained deacons. Please sign in with your church account (kcpc.org). The steps below show how to switch.&lt;/p&gt;' +
+      '&lt;p&gt;No church account? Start with &lt;b&gt;ithelpdesk@kcpc.org&lt;/b&gt; to get one, then email &lt;b&gt;deacon.mng@kcpc.org&lt;/b&gt; and we\u2019ll set up your access.&lt;/p&gt;' +
+      '&lt;p&gt;1. Tap \u2018Switch Google account\u2019 and switch to your church (kcpc.org) account.&lt;br&gt;' +
+      '2. Come back and tap \u2018Try again\u2019.&lt;/p&gt;' +
+      '&lt;p&gt;Sorry for the inconvenience.&lt;/p&gt;';
+  }
+  return page_((LANG_ === 'en' ? en : ko) + btns);
+}
+function readDues_() {
+  var out = [];
+  try {
+    var ss = getSs_();
+    var sh = ss &amp;&amp; ss.getSheetByName('회비납부');
+    if (!sh || sh.getLastRow() &lt; 2) return out;
+    sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().forEach(function (r) {
+      var name = String(r[0]).trim();
+      if (!name) return;
+      var dt = r[2];
+      out.push({
+        name: name,
+        en: String(r[1]).trim(),
+        date: (dt instanceof Date) ? Utilities.formatDate(dt, TIMEZONE, 'yyyy-MM-dd') : String(dt).trim(),
+        amount: Number(r[3]) || 0,
+        method: String(r[4]).trim(),
+        status: String(r[5]).trim(),
+        note: String(r[6]).trim()
+      });
+    });
+  } catch (e) {
+    console.error('dues read failed: ' + e);
+  }
+  return out;
+}
+
+function renderDues_() {
+  var base = baseUrl_();
+  var rows = readDues_();
+  var d = readData_();
+  var photoOf = {};
+  try {
+    var pss = getSs_();
+    var psh = pss &amp;&amp; pss.getSheetByName('회원정보');
+    if (psh &amp;&amp; psh.getLastRow() &gt;= 2) {
+      psh.getRange(2, 1, psh.getLastRow() - 1, 4).getValues().forEach(function (r) {
+        var key = String(r[0] || '').trim().replace(/\d+$/, '');
+        var img = String(r[3] || '').replace(/\s+/g, '');
+        if (key &amp;&amp; img) photoOf[key] = img;
+      });
+    }
+  } catch (err) { console.error('dues photo failed: ' + err); }
+  var paid = rows.filter(function (r) { return !!r.status; });
+  var unpaid = rows.filter(function (r) { return !r.status; });
+  var total = 0, proc = 0;
+  paid.forEach(function (r) { total += r.amount; if (r.status !== '완료') proc++; });
+  paid.sort(function (a, b) { return a.date &gt; b.date ? -1 : (a.date &lt; b.date ? 1 : 0); });
+  var methodEn = { '현금': 'Cash', '수표': 'Check' };
+  var paidRowArr = paid.map(function (r) {
+    var m = r.method ? (LANG_ === 'en' ? (methodEn[r.method] || r.method) : r.method) : '';
+    var meta = [r.date, m, r.amount ? money_(r.amount) : ''].filter(Boolean).join(' · ');
+    var st = r.status !== '완료' ? ' &lt;span style="color:#F26A1B;font-weight:700;"&gt;' + esc_(t_('처리중', 'Processing')) + '&lt;/span&gt;' : '';
+    var note = r.note ? '&lt;div class="muted" style="font-size:12px;"&gt;' + esc_(r.note) + '&lt;/div&gt;' : '';
+    var img = photoOf[String(r.name).replace(/\d+$/, '')];
+    var photo = img
+      ? '&lt;img src="data:image/jpeg;base64,' + img + '" alt="" style="width:48px;height:48px;border-radius:50%;object-fit:cover;flex:none;"&gt;'
+      : '&lt;span style="width:48px;height:48px;flex:none"&gt;&lt;/span&gt;';
+    return '&lt;div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #e3dccb;"&gt;' + photo +
+      '&lt;div&gt;&lt;b&gt;' + esc_(r.name) + '&lt;/b&gt;' +
+      (r.en ? ' &lt;span class="en"&gt;' + esc_(r.en) + '&lt;/span&gt;' : '') +
+      '&lt;div class="muted" style="font-size:13px;"&gt;' + esc_(meta) + st + '&lt;/div&gt;' + note + '&lt;/div&gt;&lt;/div&gt;';
+  });
+  var paidRows = paidRowArr.slice(0, 10).join('');
+  var paidRest = paidRowArr.slice(10).join('');
+  var paidBlock = paidRows + (paidRest
+    ? '&lt;details class="morePaid"&gt;&lt;summary class="btn off"&gt;' + t_('전체 ' + paid.length + '명 보기', 'View all ' + paid.length) + '&lt;/summary&gt;&lt;div&gt;' + paidRest + '&lt;/div&gt;&lt;/details&gt;'
+    : '');
+  var unpaidChips = '&lt;div class="chips"&gt;' + unpaid.map(function (r) {
+    return '&lt;div class="chip"&gt;&lt;b&gt;' + esc_(r.name) + '&lt;/b&gt;' +
+      (r.en ? '&lt;span&gt;' + esc_(r.en) + '&lt;/span&gt;' : '') + '&lt;/div&gt;';
+  }).join('') + '&lt;/div&gt;';
+  var followUp = unpaid.filter(function (r) { return FY26_DUES_BASES_.indexOf(String(r.name).replace(/\d+$/, '')) !== -1; });
+  var followCard = '';
+  if (followUp.length) {
+    var followRows = followUp.map(function (r) {
+      return '&lt;div style="padding:6px 0;border-bottom:1px solid #e3dccb;"&gt;&lt;b&gt;' + esc_(r.name) + '&lt;/b&gt;' +
+        (r.en ? ' &lt;span class="en"&gt;' + esc_(r.en) + '&lt;/span&gt;' : '') + '&lt;/div&gt;';
+    }).join('');
+    followCard = '&lt;div class="card"&gt;&lt;h2&gt;' + t_('작년에 내고 올해 아직 안 낸 분', 'Paid Last Year, Not Yet This Year') + ' (' + followUp.length + ')&lt;/h2&gt;' +
+      '&lt;p class="muted" style="margin:0 0 6px"&gt;' + t_('FY2026 납부 기록 기준 · 납부하시면 자동으로 빠집니다', 'Based on FY2026 payment records · names drop off automatically once paid') + '&lt;/p&gt;' + followRows + '&lt;/div&gt;';
+  }
+  var methodLine = '';
+  if (paid.length) {
+    var mCount = {}, mOrder = [];
+    paid.forEach(function (r) {
+      var mk = r.method || '기타';
+      if (!mCount[mk]) { mCount[mk] = 0; mOrder.push(mk); }
+      mCount[mk]++;
+    });
+    var mPref = ['Zeffy', 'Zelle', '수표', '현금'];
+    mOrder.sort(function (a, b) {
+      var ia = mPref.indexOf(a), ib = mPref.indexOf(b);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+    var mParts = mOrder.map(function (mk) {
+      var label = LANG_ === 'en' ? (methodEn[mk] || (mk === '기타' ? 'Other' : mk)) : mk;
+      return esc_(label) + ' ' + mCount[mk] + (LANG_ === 'en' ? '' : '명');
+    });
+    methodLine = '&lt;p class="muted" style="margin:4px 0 0"&gt;' + t_('결제 방법별: ', 'By payment method: ') + mParts.join(' · ') + '&lt;/p&gt;';
+  }
+  var bankCellD = (d.bank_balance !== null &amp;&amp; d.bank_balance !== undefined &amp;&amp; d.bank_as_of)
+    ? '&lt;div&gt;&lt;div class="sgNum"&gt;' + money_(d.bank_balance) + '&lt;/div&gt;&lt;div class="sgLab"&gt;' + t_('계좌 잔액 · ', 'Account balance · ') + esc_(d.bank_as_of) + t_(' 확인', '') + '&lt;/div&gt;&lt;/div&gt;'
+    : '&lt;div&gt;&lt;div class="sgNum"&gt;' + rows.length + '&lt;small&gt;' + t_(' 명', '') + '&lt;/small&gt;&lt;/div&gt;&lt;div class="sgLab"&gt;' + t_('전체 명단', 'Total roster') + '&lt;/div&gt;&lt;/div&gt;';
+  var summary =
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('FY2027 회비 납부 현황', 'FY2027 Dues Payments') + '&lt;/h2&gt;' +
+    '&lt;div class="statgrid"&gt;' +
+    '&lt;div&gt;&lt;div class="sgNum"&gt;' + paid.length + '&lt;small&gt;' + t_(' 명', '') + '&lt;/small&gt;&lt;/div&gt;&lt;div class="sgLab"&gt;' + t_('납부', 'Paid') + '&lt;/div&gt;&lt;/div&gt;' +
+    '&lt;div&gt;&lt;div class="sgNum"&gt;' + money_(total) + '&lt;/div&gt;&lt;div class="sgLab"&gt;' + t_('총액', 'Total') + '&lt;/div&gt;&lt;/div&gt;' +
+    '&lt;div&gt;&lt;div class="sgNum"&gt;' + unpaid.length + '&lt;small&gt;' + t_(' 명', '') + '&lt;/small&gt;&lt;/div&gt;&lt;div class="sgLab"&gt;' + t_('미납', 'Unpaid') + '&lt;/div&gt;&lt;/div&gt;' +
+    bankCellD +
+    '&lt;/div&gt;' +
+    (proc ? '&lt;p class="muted" style="margin:8px 0 0"&gt;' + t_('처리 중인 결제가 ' + proc + '건 포함되어 있습니다', proc + ' payment(s) still processing are included') + '&lt;/p&gt;' : '') +
+    methodLine +
+    '&lt;/div&gt;';
+  var inner = '&lt;h1&gt;' + t_('회비 납부 명단', 'Dues Payment List') + '&lt;/h1&gt;' +
+    '&lt;p class="sub"&gt;' + t_('임원 전용 · 회비납부 원장 기준', 'Officer only · from the dues ledger') + '&lt;/p&gt;' +
+    (rows.length
+      ? summary + followCard +
+        '&lt;div class="card"&gt;&lt;h2&gt;' + t_('납부자', 'Paid') + ' (' + paid.length + ')&lt;/h2&gt;' + (paidBlock || '&lt;p class="muted"&gt;-&lt;/p&gt;') + '&lt;/div&gt;' +
+        '&lt;div class="card"&gt;&lt;h2&gt;' + t_('미납자', 'Not Yet Paid') + ' (' + unpaid.length + ')&lt;/h2&gt;' + (unpaid.length ? unpaidChips : '&lt;p class="muted"&gt;-&lt;/p&gt;') + '&lt;/div&gt;'
+      : '&lt;p&gt;' + t_('회비 원장이 아직 준비되지 않았습니다.', 'The dues ledger is not available yet.') + '&lt;/p&gt;');
+  return page_(inner, backBar_(base));
+}
+
+function renderHome_(email) {
+  var d = readData_();
+  var payBtn = d.pay_link_enabled
+    ? '&lt;a class="btn pri" target="_blank" rel="noopener noreferrer" href="' + esc_(PAY_URL) + '"&gt;' + t_('회비 납부하기', 'Pay Dues') + '&lt;/a&gt;'
+    : '&lt;span class="btn off"&gt;' + t_('납부 안내는 곧 열립니다', 'Payment opens soon') + '&lt;/span&gt;';
+  var asOf = d.as_of ? (LANG_ === 'en' ? ' · as of ' + esc_(d.as_of) : ' · ' + esc_(d.as_of) + ' 기준') : '';
+  var base = baseUrl_();
+  var reportUrl = (base ? base + '?page=financial-report&amp;from=dashboard' : '?page=financial-report&amp;from=dashboard') + lq_();
+  var zeffyGuide =
+    '&lt;p class="muted" style="margin:10px 0 0"&gt;' + t_('수수료 없이 회비 전액이 안수집사회에 들어옵니다', 'No fees \u2014 your full dues go to the association') + '&lt;/p&gt;' +
+    '&lt;details style="margin-top:8px"&gt;&lt;summary style="cursor:pointer;font-size:14px;font-weight:600"&gt;' + t_('왜 Zeffy로 내나요?', 'Why pay with Zeffy?') + '&lt;/summary&gt;' +
+    '&lt;div class="muted" style="font-size:13px;line-height:1.65;margin-top:6px"&gt;' +
+    t_('Zeffy는 비영리단체를 위해 만들어진 결제 플랫폼이라 안심하고 쓰실 수 있습니다.', 'Zeffy is a payment platform built for nonprofits, so you can use it with confidence.') + '&lt;br&gt;' +
+    '\u00B7 ' + t_('수수료가 없고, 납부가 완료되면 영수증이 이메일로 발송됩니다.', 'No fees, and a receipt is emailed as soon as your payment is complete.') + '&lt;br&gt;' +
+    '\u00B7 ' + t_('카드 정보는 Zeffy 결제 화면에서만 입력되며, 안수집사회나 개인이 보관하지 않습니다.', 'Your card details are entered only on the Zeffy payment page and are never stored by the association or any individual.') + '&lt;br&gt;' +
+    '\u00B7 ' + t_('결제 화면에 표시되는 Zeffy 팁은 선택 사항입니다.', 'The Zeffy tip shown at checkout is optional.') + '&lt;br&gt;' +
+    t_('한 가지 부탁드립니다. 납부하신 분을 정확히 확인하기 위해, Zelle은 본인 명의의 계정으로 보내주실 경우에만 이용해 주시면 감사하겠습니다.', 'One request: to help us confirm exactly who has paid, we would appreciate it if you could use Zelle only from an account in your own name.') +
+    '&lt;/div&gt;&lt;/details&gt;';
+  var duesListLink = effOfficer_(email)
+    ? '&lt;p style="margin:12px 0 0"&gt;&lt;a class="btn" target="_top" href="' + esc_((base ? base + '?page=dues' : '?page=dues') + lq_()) + '"&gt;' + t_('납부 명단 보기 (임원 전용)', 'Payer List (Officer only)') + '&lt;/a&gt;&lt;/p&gt;'
+    : '';
+  var unpaidN = Math.max(0, (Number(d.target) || 0) - (Number(d.paid_count) || 0));
+  var bankCellH = (d.bank_balance !== null &amp;&amp; d.bank_balance !== undefined)
+    ? '&lt;div&gt;&lt;div class="sgNum"&gt;' + money_(d.bank_balance) + '&lt;/div&gt;&lt;div class="sgLab"&gt;' + t_('계좌 잔액', 'Account balance') + (d.bank_as_of ? ' · ' + esc_(d.bank_as_of) + t_(' 확인', '') : '') + '&lt;/div&gt;&lt;/div&gt;'
+    : '&lt;div&gt;&lt;div class="sgNum"&gt;' + (d.target || 0) + '&lt;small&gt;' + t_(' 명', '') + '&lt;/small&gt;&lt;/div&gt;&lt;div class="sgLab"&gt;' + t_('전체 명단', 'Total roster') + '&lt;/div&gt;&lt;/div&gt;';
+  var duesCard =
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('FY2027 회비 현황', 'FY2027 Dues') + '&lt;/h2&gt;' +
+    '&lt;div class="statgrid"&gt;' +
+    '&lt;div&gt;&lt;div class="sgNum"&gt;' + d.paid_count + '&lt;small&gt;' + t_(' 명', '') + '&lt;/small&gt;&lt;/div&gt;&lt;div class="sgLab"&gt;' + t_('납부 완료', 'Paid') + '&lt;/div&gt;&lt;/div&gt;' +
+    '&lt;div&gt;&lt;div class="sgNum"&gt;' + money_(d.paid_total) + '&lt;/div&gt;&lt;div class="sgLab"&gt;' + t_('총액', 'Total') + '&lt;/div&gt;&lt;/div&gt;' +
+    '&lt;div&gt;&lt;div class="sgNum"&gt;' + unpaidN + '&lt;small&gt;' + t_(' 명', '') + '&lt;/small&gt;&lt;/div&gt;&lt;div class="sgLab"&gt;' + t_('미납', 'Unpaid') + '&lt;/div&gt;&lt;/div&gt;' +
+    bankCellH +
+    '&lt;/div&gt;' +
+    '&lt;p class="muted"&gt;' + t_('연회비 1인 $130', '$130 per person') + asOf + '&lt;/p&gt;' + payBtn + zeffyGuide + duesListLink + '&lt;/div&gt;';
+  var signupCard = (d.signup_url &amp;&amp; /^https:\/\//.test(d.signup_url))
+    ? '&lt;div class="card"&gt;&lt;h2&gt;' + t_('부흥회 봉사 신청', 'Revival Volunteers') + '&lt;/h2&gt;' +
+      '&lt;p class="muted" style="margin:0 0 4px"&gt;' + t_('10/15(목) ~ 10/17(토) 교통 봉사자 신청', 'Traffic volunteers, Oct 15 (Thu) to 17 (Sat)') + '&lt;/p&gt;' +
+      '&lt;div class="big" style="margin-top:8px"&gt;' + d.signup_count + '&lt;small&gt;' + t_(' 건 신청', ' sign-ups') + '&lt;/small&gt;&lt;/div&gt;' +
+      '&lt;a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc_(d.signup_url) + '"&gt;' + t_('봉사 신청하기', 'Sign Up') + '&lt;/a&gt;&lt;/div&gt;'
+    : '';
+  var ticketCard = (d.ticket_url &amp;&amp; /^https:\/\//.test(d.ticket_url))
+    ? '&lt;div class="card"&gt;&lt;h2&gt;' + t_('이벤트 티켓', 'Event Tickets') + '&lt;/h2&gt;' +
+      '&lt;p class="muted" style="margin:0 0 4px"&gt;' + t_('다가오는 행사 티켓을 구매하세요', 'Buy tickets for upcoming events') + '&lt;/p&gt;' +
+      '&lt;a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc_(d.ticket_url) + '"&gt;' + t_('티켓 구매하기', 'Buy Tickets') + '&lt;/a&gt;&lt;/div&gt;'
+    : '';
+  var songCard = '';
+  try {
+    if (Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd') &lt;= '2027-01-10') {
+      songCard = '&lt;div class="card"&gt;&lt;h2&gt;' + t_('신년 특송', 'New Year Special Song') + '&lt;/h2&gt;' +
+        '&lt;p style="margin:0 0 2px"&gt;&lt;b&gt;' + t_('2027년 1월 10일 (일)', 'Sunday, January 10, 2027') + '&lt;/b&gt;&lt;/p&gt;' +
+        '&lt;p class="muted" style="margin:0 0 4px"&gt;' + t_('1부~4부 예배와 EC 예배에서 특송합니다 (총 5회)', 'Presented at the 1st to 4th services and the EC service (5 times in total)') + '&lt;/p&gt;' +
+        '&lt;p class="muted" style="margin:0 0 4px"&gt;' + t_('곡: 하나님의 부르심 (손경민)', 'Song: 하나님의 부르심 (by Son Kyung-min)') + '&lt;/p&gt;' +
+        '&lt;p class="muted" style="margin:0 0 4px"&gt;' + t_('악보와 파트별 MR(테너 · 베이스 · 전체)이 준비돼 있습니다. 악보와 MR은 저작권 자료이니 폴더 안에서만 사용해 주세요.', 'Sheet music and part MRs (tenor, bass, full) are ready. They are copyrighted materials, so please use them within the folder only.') + '&lt;/p&gt;' +
+        '&lt;a class="btn" target="_blank" rel="noopener noreferrer" href="https://drive.google.com/drive/folders/1JCEQA_Es_7yADpkVcuRlNvDEyx0LbZpn"&gt;' + t_('악보 · MR 폴더 열기', 'Open Sheet Music · MR Folder') + '&lt;/a&gt;&lt;/div&gt;';
+    }
+  } catch (e3) { console.error('song card failed: ' + e3); }
+  var tileReport = effOfficer_(email) ?
+    '&lt;a class="tile" target="_top" href="' + esc_(reportUrl) + '"&gt;&lt;b&gt;' + t_('회계 보고서', 'Financial Report') + '&lt;/b&gt;&lt;span&gt;' + t_('FY2023 ~ FY2026 수입·지출·이월금 (임원 전용)', 'Income, expenses and balance, FY2023 to FY2026 (Officer only)') + '&lt;/span&gt;&lt;span class="arr"&gt;' + t_('보기 ›', 'View ›') + '&lt;/span&gt;&lt;/a&gt;'
+    : '';
+  var tileReportMember = !effOfficer_(email) ?
+    '&lt;a class="tile" target="_top" href="' + esc_((base ? base + '?page=member-report' : '?page=member-report') + lq_()) + '"&gt;&lt;b&gt;' + t_('회계 보고서', 'Financial Report') + '&lt;/b&gt;&lt;span&gt;' + t_('FY2027 수입·지출·잔액', 'FY2027 income, expenses and balance') + '&lt;/span&gt;&lt;span class="arr"&gt;' + t_('보기 ›', 'View ›') + '&lt;/span&gt;&lt;/a&gt;'
+    : '';
+  var tileMembers =
+    '&lt;a class="tile" target="_top" href="' + esc_((base ? base + '?page=members' : '?page=members') + lq_()) + '"&gt;&lt;b&gt;' + t_('회원 명단', 'Members') + '&lt;/b&gt;&lt;span&gt;' + t_('안수집사회 회원 이름과 이메일', 'Member names and email') + '&lt;/span&gt;&lt;span class="arr"&gt;' + t_('보기 ›', 'View ›') + '&lt;/span&gt;&lt;/a&gt;';
+  var tileOfficers =
+    '&lt;a class="tile" target="_top" href="' + esc_((base ? base + '?page=officers' : '?page=officers') + lq_()) + '"&gt;&lt;b&gt;' + t_('임원 소개', 'Officers') + '&lt;/b&gt;&lt;span&gt;' + t_('현재 임원과 역대 임원', 'Current and past officers') + '&lt;/span&gt;&lt;span class="arr"&gt;' + t_('보기 ›', 'View ›') + '&lt;/span&gt;&lt;/a&gt;';
+  var PRAYER_SCHED_URL_ = 'https://docs.google.com/spreadsheets/d/17XOpcsKF-JuEIkvLDHSTPYfcU3yoWhkBfjApfP2Qdak/edit';
+  var PRAYER_GUIDE_URL_ = 'https://docs.google.com/document/d/1fXZeqd77Q95bkI1a1VH8D0bynSR_Uc42foe4BRLrC6E/edit';
+  var prayerCard =
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('토요새벽기도회 대표기도', 'Saturday Dawn Prayer') + '&lt;/h2&gt;' +
+    '&lt;p style="margin:0 0 2px"&gt;' + t_('이번 주 토요일', 'This Saturday') + ': &lt;b id="kcpcPrThis"&gt;-&lt;/b&gt;&lt;/p&gt;' +
+    '&lt;p class="muted" style="margin:0 0 4px"&gt;' + t_('다음 주', 'Next week') + ': &lt;span id="kcpcPrNext"&gt;-&lt;/span&gt;&lt;/p&gt;' +
+    '&lt;p class="muted" style="margin:0 0 4px"&gt;' + t_('기도 시간 3~4분 (3분 30초 적정) · 정장과 넥타이 착용 · 기도문은 서면으로 준비해 주세요', 'Prayer 3 to 4 minutes (3:30 ideal), suit and tie, and please prepare your prayer in writing') + '&lt;/p&gt;' +
+    '&lt;p class="muted" style="margin:0 0 4px"&gt;' + t_('순서를 바꾸려면 대신해 주실 분과 상의한 뒤 kmo@kcpc.org로 알려 주세요', 'To change your turn, arrange a substitute and email kmo@kcpc.org') + '&lt;/p&gt;' +
+    '&lt;a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc_(PRAYER_SCHED_URL_) + '"&gt;' + t_('전체 순서표 보기', 'View Full Schedule') + '&lt;/a&gt; ' +
+    '&lt;a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc_(PRAYER_GUIDE_URL_) + '"&gt;' + t_('대표기도자 안내 사항', 'Guidelines') + '&lt;/a&gt;&lt;/div&gt;' +
+    '&lt;script&gt;(function(){var S=[["2026-10-03","김아식 장로"],["2026-10-10","이경흠2"],["2026-10-17","교회설립 53주년"],["2026-10-24","이종명3"],["2026-10-31","이동민2"],["2026-11-07","이승열"],["2026-11-14","김대준"],["2026-11-21","김요섭2"],["2026-11-28","김용기2"],["2026-12-05","김재성"],["2026-12-12","노영호1"],["2026-12-19","박성준2"],["2026-12-26","서태석"],["2027-01-02","연말·연초 특별 새벽기도회"],["2027-01-09","송민규2"],["2027-01-16","오진용"],["2027-01-23","이중철2"],["2027-01-30","이주한"],["2027-02-06","장영철2"],["2027-02-13","조태홍"],["2027-02-20","김윤호"],["2027-02-27","김현준3"],["2027-03-06","정용우"],["2027-03-13","주성진"],["2027-03-20","장엄한"],["2027-03-27","고난주간 특별 새벽기도회"],["2027-04-03","최혜웅"],["2027-04-10","이병준"],["2027-04-17","한상필"],["2027-04-24","박용석"],["2027-05-01","손병조"],["2027-05-08","김주동"],["2027-05-15","서성의"],["2027-05-22","이태영3"],["2027-05-29","신철우"],["2027-06-05","이수경3"],["2027-06-12","윤기상"],["2027-06-19","전원정"],["2027-06-26","이덕기"],["2027-07-03","최준호1"],["2027-07-10","김신동"],["2027-07-17","신동의"],["2027-07-24","민승기2"],["2027-07-31","서창덕"],["2027-08-07","박재윤"],["2027-08-14","김성덕2"],["2027-08-21","김영왕"],["2027-08-28","김인"],["2027-09-04","김종훈1"],["2027-09-11","이준표"],["2027-09-18","김필호"],["2027-09-25","노용수"],["2027-10-02","류충렬"],["2027-10-09","마영민"],["2027-10-16","홍남원"],["2027-10-23","권순민"],["2027-10-30","이재성6"],["2027-11-06","교회설립 54주년"],["2027-11-13","박동원"],["2027-11-20","장용범"],["2027-11-27","정요셉2"],["2027-12-04","박앤디"],["2027-12-11","임재윤"],["2027-12-18","강상용"],["2027-12-25","박정상"]];var en=' + (LANG_ === 'en' ? 'true' : 'false') + ';' +
+    'function fmt(d){var p=d.split("-");var dt=new Date(+p[0],+p[1]-1,+p[2]);' +
+    'return en?dt.toLocaleDateString("en-US",{month:"short",day:"numeric"}):(+p[1])+"\uC6D4 "+(+p[2])+"\uC77C";}' +
+    'var n=new Date();n.setHours(0,0,0,0);var idx=-1;' +
+    'for(var i=0;i&lt;S.length;i++){var q=S[i][0].split("-");var sd=new Date(+q[0],+q[1]-1,+q[2]);if(sd&gt;=n){idx=i;break;}}' +
+    'var t1=document.getElementById("kcpcPrThis"),t2=document.getElementById("kcpcPrNext");' +
+    'if(idx&gt;=0){if(t1)t1.textContent=fmt(S[idx][0])+" · "+S[idx][1];' +
+    'if(t2)t2.textContent=(idx+1&lt;S.length)?fmt(S[idx+1][0])+" · "+S[idx+1][1]:"-";}' +
+    'else{if(t1)t1.textContent=en?"Schedule to be announced":"\uC21C\uC11C \uC548\uB0B4 \uC608\uC815";if(t2)t2.textContent="-";}})();&lt;/scr' + 'ipt&gt;';
+  var tileHandover = effOfficer_(email)
+    ? '&lt;a class="tile" target="_top" href="' + esc_((base ? base + '?page=resources' : '?page=resources') + lq_()) + '"&gt;&lt;b&gt;' + t_('임원용 자료', 'Officer Resources') + '&lt;/b&gt;&lt;span&gt;' + t_('임원을 위한 자료 모음 (임원 전용)', 'Resources for officers (Officer only)') + '&lt;/span&gt;&lt;span class="arr"&gt;' + t_('보기 ›', 'View ›') + '&lt;/span&gt;&lt;/a&gt;'
+    : '';
+  var minutesCard = effOfficer_(email)
+    ? '&lt;div class="card"&gt;&lt;h2&gt;' + t_('안수집사회 회의록', 'Meeting Minutes') + '&lt;/h2&gt;' +
+      '&lt;div class="tiles" style="margin:0"&gt;' +
+      '&lt;a class="tile" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/1mOV3QzGXgacVWhdqNRBbGB5Z6Jh9AoIr"&gt;&lt;b&gt;' + t_('정기모임 회의록', 'Regular Meeting Minutes') + '&lt;/b&gt;&lt;span&gt;' + t_('정기모임 회의록 폴더 (임원 전용)', 'Regular meeting minutes folder (Officer only)') + '&lt;/span&gt;&lt;span class="arr"&gt;' + t_('열기 \u203A', 'Open \u203A') + '&lt;/span&gt;&lt;/a&gt;' +
+      '&lt;a class="tile" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/1lf0G85uhxj9e0iLIKB_40yXMUq-Zw41p"&gt;&lt;b&gt;' + t_('임원 회의록', "Officers' Minutes") + '&lt;/b&gt;&lt;span&gt;' + t_('임원 회의록 폴더 (임원 전용)', "Officers' minutes folder (Officer only)") + '&lt;/span&gt;&lt;span class="arr"&gt;' + t_('열기 \u203A', 'Open \u203A') + '&lt;/span&gt;&lt;/a&gt;' +
+      '&lt;/div&gt;&lt;/div&gt;'
+    : '';
+  var tilesGrid = '&lt;div class="tiles"&gt;' + tileReport + tileReportMember + tileMembers + tileOfficers + tileHandover + '&lt;/div&gt;';
+  var attnCard = '';
+  if (effOfficer_(email)) {
+    try {
+      var aFollow = readDues_().filter(function (r) { return !r.status &amp;&amp; FY26_DUES_BASES_.indexOf(String(r.name).replace(/\d+$/, '')) !== -1; });
+      if (aFollow.length) {
+        attnCard = '&lt;div class="attn"&gt;&lt;b&gt;' + t_('오늘 확인할 것', 'Needs attention') + '&lt;/b&gt;' +
+          '&lt;p&gt;' + (LANG_ === 'en'
+            ? '&lt;b&gt;' + aFollow.length + '&lt;/b&gt; deacons paid last year but have not paid yet this year. '
+            : '작년에 내고 올해 아직 안 낸 분이 &lt;b&gt;' + aFollow.length + '명&lt;/b&gt; 있습니다. ') +
+          '&lt;a target="_top" href="' + esc_((base ? base + '?page=dues' : '?page=dues') + lq_()) + '"&gt;' + t_('명단 보기 ›', 'View list ›') + '&lt;/a&gt;&lt;/p&gt;&lt;/div&gt;';
+      }
+    } catch (e2) { console.error('attn failed: ' + e2); }
+  }
+  var secHead = function (ko, en, first) {
+    return '&lt;p class="secH" style="margin:' + (first ? '2px' : '22px') + ' 2px 6px;font-size:17px;font-weight:800;color:#000;"&gt;' + t_(ko, en) + '&lt;/p&gt;&lt;div style="width:34px;height:3px;background:#F26A1B;border-radius:2px;margin:0 2px 12px;"&gt;&lt;/div&gt;';
+  };
+  var evCards = songCard + signupCard + ticketCard;
+  var sec1 = evCards ? '&lt;div id="kcpcSec1"&gt;' + secHead('준비 중인 행사', 'Events in Preparation', true) + evCards + '&lt;/div&gt;' : '';
+  var sec2 = secHead('현재 안수집사회 모습', 'Our Association Today', !sec1) +
+    prayerCard + minutesCard + duesCard + tilesGrid;
+  var pastEvCard = pastEventsCard_(effOfficer_(email));
+  var sec3 = secHead('예전 행사', 'Past Events', false) +
+    pastEvCard;
+  return page_(
+    '&lt;span class="eb"&gt;' + t_('FY2027 안수집사회', 'FY2027 ORDAINED DEACONS') + '&lt;/span&gt;' +
+    '&lt;h1&gt;' + t_('안수집사회 대시보드', 'Ordained Deacons Dashboard') + '&lt;/h1&gt;' +
+    '&lt;p class="sub"&gt;' + t_('로그인 계정: ', 'Logged in as ') + esc_(email) + '&lt;/p&gt;' +
+    attnCard +
+    sec1 +
+    sec2 +
+    sec3);
+}
+
+// FY2027 지난 행사 카드 (메인 '예전 행사' 섹션): 행사 시트에서 이미 지난 FY2027 행사만 추려 보여준다.
+function pastEventsCard_(isOff) {
+  var evs = readEvents_();
+  var now = new Date();
+  var cy = now.getFullYear(), cm = now.getMonth() + 1;
+  var held = evs.filter(function (ev) {
+    if (ev.yr !== 'FY2027') return false;
+    if (ev.stat === '계획만 확인') return false;
+    var mo = parseInt(ev.mo, 10);
+    if (isNaN(mo)) return false;
+    var y = mo &gt;= 10 ? 2026 : 2027;
+    return (y &lt; cy) || (y === cy &amp;&amp; mo &lt;= cm);
+  });
+  held.sort(function (a, b) {
+    var ma = parseInt(a.mo, 10), mb = parseInt(b.mo, 10);
+    var ka = ma &gt;= 10 ? ma - 12 : ma, kb = mb &gt;= 10 ? mb - 12 : mb;
+    return ka - kb;
+  });
+  if (!held.length) return '';
+  var MON_ = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var rows = held.map(function (ev) {
+    var mo = parseInt(ev.mo, 10);
+    var moLbl = LANG_ === 'en' ? (MON_[mo] || ev.mo) : ev.mo + '월';
+    var place = ev.place ? ' &lt;span style="color:var(--mut);font-weight:400;"&gt;· ' + esc_(ev.place) + '&lt;/span&gt;' : '';
+    var sub = ev.retro ? '&lt;span style="display:block;font-size:12.5px;color:#5B6B85;margin-top:2px;"&gt;' + esc_(ev.retro) + '&lt;/span&gt;' : '';
+    var link = '';
+    if (isOff &amp;&amp; ev.link) {
+      var internal = ev.link.charAt(0) === '?';
+      var b = baseUrl_();
+      var href = internal ? ((b ? b + ev.link : ev.link) + lq_()) : ev.link;
+      link = ' &lt;a ' + (internal ? 'target="_top"' : 'target="_blank" rel="noopener noreferrer"') +
+        ' href="' + esc_(href) + '" style="display:inline-block;padding:1px 8px;border-radius:9px;font-size:11.5px;font-weight:700;background:#FDF0E4;color:#B45309;text-decoration:none;vertical-align:2px;"&gt;' + t_('자료', 'Materials') + '&lt;/a&gt;';
+    }
+    return '&lt;div style="padding:7px 0;border-bottom:1px solid #F1EDE0;"&gt;' +
+      '&lt;span style="font-weight:700;color:#000;white-space:nowrap;"&gt;' + esc_(moLbl) + '&lt;/span&gt; ' +
+      '&lt;b&gt;' + esc_(ev.nm) + '&lt;/b&gt;' + link + place + sub + '&lt;/div&gt;';
+  }).join('');
+  return '&lt;div class="card"&gt;&lt;h2&gt;' + t_('FY2027 지난 행사', 'FY2027 Past Events') + '&lt;/h2&gt;' + rows + '&lt;/div&gt;';
+}
+
+// 한글 이름의 초성 문자열 (예: 최혜웅 -&gt; ㅊㅎㅇ). 초성 검색용.
+function initialsOf_(s) {
+  var ini = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  var out = '';
+  for (var i = 0; i &lt; s.length; i++) {
+    var c = s.charCodeAt(i);
+    if (c &gt;= 0xAC00 &amp;&amp; c &lt;= 0xD7A3) out += ini[Math.floor((c - 0xAC00) / 588)];
+  }
+  return out;
+}
+
+function renderMembers_() {
+  var base = baseUrl_();
+  var rows = [];
+  try {
+    var ss = getSs_();
+    var sh = ss &amp;&amp; ss.getSheetByName('Roster');
+    if (sh &amp;&amp; sh.getLastRow() &gt;= 2) {
+      rows = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues();
+    }
+  } catch (err) {
+    console.error('roster failed: ' + err);
+  }
+  rows = rows.filter(function (r) { return String(r[0]).trim(); });
+  rows.sort(function (x, y) { return String(x[0]).localeCompare(String(y[0]), 'ko'); });
+  var info = {};
+  try {
+    var ish = ss &amp;&amp; ss.getSheetByName('회원정보');
+    if (ish &amp;&amp; ish.getLastRow() &gt;= 2) {
+      var iv = ish.getRange(2, 1, ish.getLastRow() - 1, 4).getValues();
+      iv.forEach(function (r) {
+        var key = String(r[0] || '').trim().replace(/\d+$/, '');
+        if (key) info[key] = { em: String(r[1] || '').trim(), ph: String(r[2] || '').trim(), img: String(r[3] || '').replace(/\s+/g, '') };
+      });
+    }
+  } catch (err) { console.error('member info failed: ' + err); }
+  var td = 'padding:9px 6px;border-bottom:1px solid #e3dccb';
+  var body = rows.map(function (r) {
+    var ko = String(r[0]).trim(), en = String(r[1] || '').trim(), mail = String(r[2] || '').trim();
+    var inf = info[ko.replace(/\d+$/, '')] || {};
+    var em = mail || inf.em || '';
+    var cell = em
+      ? '&lt;a href="mailto:' + esc_(em) + '" target="_top" style="color:#000000"&gt;' + esc_(em) + '&lt;/a&gt;'
+      : '&lt;span class="muted"&gt;' + t_('이메일 없음', 'No email') + '&lt;/span&gt;';
+    if (inf.ph) cell += '&lt;br&gt;&lt;span style="font-size:13px;color:#5B6B85;"&gt;' + esc_(inf.ph) + '&lt;/span&gt;';
+    var photo = inf.img
+      ? '&lt;img src="data:image/jpeg;base64,' + inf.img + '" alt="" style="width:48px;height:48px;border-radius:50%;object-fit:cover;"&gt;'
+      : '';
+    var q = (ko + ' ' + en + ' ' + em + ' ' + (inf.ph || '')).toLowerCase();
+    return '&lt;tr data-ko="' + esc_(ko) + '" data-en="' + esc_(en.toLowerCase()) + '" data-em="' + esc_(em.toLowerCase()) + '" data-cho="' + esc_(initialsOf_(ko)) + '" data-q="' + esc_(q) + '"&gt;' +
+      '&lt;td style="' + td + ';width:60px;text-align:center"&gt;' + photo + '&lt;/td&gt;' +
+      '&lt;td style="' + td + '"&gt;&lt;b&gt;' + esc_(ko) + '&lt;/b&gt;' +
+      (en ? '&lt;br&gt;&lt;span class="en"&gt;' + esc_(en) + '&lt;/span&gt;' : '') + '&lt;/td&gt;' +
+      '&lt;td style="' + td + ';font-size:14px;word-break:break-all"&gt;' + cell + '&lt;/td&gt;&lt;/tr&gt;';
+  }).join('');
+  var script =
+    '&lt;script&gt;(function(){var tb=document.getElementById("tb");var rows=[].slice.call(tb.rows);' +
+    'var q=document.getElementById("q");var cnt=document.getElementById("cnt");' +
+    'function show(){var s=q.value.toLowerCase().trim();var n=0;rows.forEach(function(r){' +
+    'var cho=/^[ㄱ-ㅎ]+$/.test(s);var ok=!s||(cho?(r.getAttribute("data-cho")||"").indexOf(s)!==-1:r.getAttribute("data-q").indexOf(s)!==-1);r.style.display=ok?"":"none";if(ok)n++;});' +
+    'cnt.textContent=n+"' + t_(' 명', ' members') + '";}' +
+    'var dir={};function sort(k,l){var d=dir[k]===1?-1:1;dir[k]=d;rows.sort(function(a,b){var x=a.getAttribute("data-"+k),y=b.getAttribute("data-"+k);' +
+    'if(!x&amp;&amp;y)return 1;if(x&amp;&amp;!y)return -1;return x.localeCompare(y,l);});if(d===-1)rows.reverse();' +
+    'rows.forEach(function(r){tb.appendChild(r);});' +
+    'document.getElementById("sk").className=k==="ko"?"sb on":"sb";document.getElementById("se").className=k==="en"?"sb on":"sb";document.getElementById("sm").className=k==="em"?"sb on":"sb";}' +
+    'q.oninput=show;document.getElementById("sk").onclick=function(){sort("ko","ko");};' +
+    'document.getElementById("se").onclick=function(){sort("en","en");};' +
+    'document.getElementById("sm").onclick=function(){sort("em","en");};})();&lt;/script&gt;';
+  var inner = '&lt;style&gt;.sb{border:1px solid #d9d1bc;background:#fff;color:#000000;border-radius:8px;padding:7px 12px;font-size:14px;cursor:pointer}' +
+    '.sb.on{background:#000000;color:#fff;border-color:#000000}#q{width:100%;box-sizing:border-box;padding:11px;font-size:16px;border:1px solid #d9d1bc;border-radius:10px;margin:0 0 10px}&lt;/style&gt;' +
+    '&lt;h1&gt;' + t_('회원 명단', 'Members') + '&lt;/h1&gt;' +
+    '&lt;p class="sub" id="cnt"&gt;' + rows.length + t_(' 명', ' members') + '&lt;/p&gt;' +
+    '&lt;p class="muted" style="margin:0 0 14px"&gt;' + t_('교회 내부용입니다. 외부 공유를 금지합니다.', 'For church internal use only. Do not share outside.') + '&lt;/p&gt;' +
+    (rows.length
+      ? '&lt;input id="q" type="search" placeholder="' + t_('이름·초성·이메일 검색 (예: ㅊㅎㅇ)', 'Search by name, initials, or email') + '" autocomplete="off"&gt;' +
+        '&lt;p style="margin:0 0 12px"&gt;&lt;button class="sb on" id="sk" type="button"&gt;' + t_('가나다순', 'Korean Order') + '&lt;/button&gt; ' +
+        '&lt;button class="sb" id="se" type="button"&gt;' + t_('ABC순', 'A-Z Order') + '&lt;/button&gt; ' +
+        '&lt;button class="sb" id="sm" type="button"&gt;' + t_('이메일순', 'Email Order') + '&lt;/button&gt;&lt;/p&gt;' +
+        '&lt;div class="card" style="padding:8px 12px"&gt;&lt;table style="width:100%;border-collapse:collapse"&gt;&lt;tbody id="tb"&gt;' + body + '&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;' + script
+      : '&lt;p&gt;' + t_('명단이 아직 준비되지 않았습니다.', 'The member list is not available yet.') + '&lt;/p&gt;') +
+    '&lt;p style="font-size:11px;color:var(--mut);text-align:center;margin-top:14px;"&gt;' + t_('사진은 파일이 아니라 스프레드시트 안의 데이터로 저장돼, 교회 계정으로 로그인한 안수집사회 회원만 볼 수 있고, 주소만 알아서는 못 봅니다. 저장 정보는 이름·연락처·사진뿐이라 민감 정보가 없습니다.', 'Photos are stored as data inside the spreadsheet, not as files, so only deacons signed in with a church account can see them; knowing the address is not enough. Stored information is limited to name, contact details, and photo.') + '&lt;/p&gt;';
+  return page_(inner, backBar_(base));
+}
+
+// 관리자 전용: 명단(이름, 영문명, 교회 이메일) JSON을 Roster 탭에 저장한다. 데이터는 GitHub에 두지 않는다.
+function saveRoster(json) {
+  var me = String(Session.getActiveUser().getEmail() || '').toLowerCase();
+  if (me !== ADMIN_EMAIL.toLowerCase()) throw new Error('권한이 없습니다');
+  var arr = JSON.parse(json);
+  if (!Array.isArray(arr) || arr.length &lt; 1 || arr.length &gt; 500) throw new Error('명단 형식 오류');
+  var rows = arr.map(function (r) {
+    var ko = String(r[0] || '').trim(), en = String(r[1] || '').trim(), em = String(r[2] || '').trim().toLowerCase();
+    if (!ko) throw new Error('이름이 빈 행이 있습니다');
+    if (em &amp;&amp; !/^[^@\s]+@kcpc\.org$/.test(em)) throw new Error('kcpc.org 이메일만 허용: ' + ko);
+    return [ko, en, em];
+  });
+  var ss = getSs_();
+  if (!ss) throw new Error('setup을 먼저 실행하세요');
+  var sh = ss.getSheetByName('Roster') || ss.insertSheet('Roster');
+  sh.clear();
+  sh.getRange(1, 1, 1, 3).setValues([['name_ko', 'name_en', 'kcpc_email']]).setFontWeight('bold');
+  sh.getRange(2, 1, rows.length, 3).setNumberFormat('@').setValues(rows);
+  SpreadsheetApp.flush();
+  writeLog_(me, 'ROSTER_UPLOAD');
+  return rows.length + ' members';
+}
+
+// 관리자 전용: 보고서 HTML을 시트(Report 탭)에 저장한다 (분기마다 갱신). 관리자(ADMIN_EMAIL) 외에는 거부.
+function renderUpload_() {
+  return page_(
+    '&lt;h1&gt;' + t_('보고서 업로드', 'Upload Report') + '&lt;/h1&gt;' +
+    '&lt;p&gt;' + t_('회계 보고서 HTML 파일을 선택하세요.', 'Choose the report HTML file.') + '&lt;/p&gt;' +
+    '&lt;p&gt;&lt;input type="file" id="f" accept=".html,text/html"&gt;&lt;/p&gt;' +
+    '&lt;p&gt;&lt;button id="b" style="padding:10px 16px;font-size:16px"&gt;' + t_('업로드', 'Upload') + '&lt;/button&gt;&lt;/p&gt;' +
+    '&lt;p id="m" class="muted"&gt;&lt;/p&gt;' +
+    '&lt;script&gt;' +
+    'document.getElementById("b").onclick=function(){' +
+    'var m=document.getElementById("m");var f=document.getElementById("f").files[0];' +
+    'if(!f){m.textContent="파일을 선택하세요";return;}' +
+    'var r=new FileReader();r.onload=function(){m.textContent="업로드 중...";' +
+    'google.script.run.withSuccessHandler(function(x){m.textContent="완료: "+x;})' +
+    '.withFailureHandler(function(e){m.textContent="오류: "+e.message;}).saveReport(r.result);};' +
+    'r.readAsText(f,"UTF-8");};' +
+    'window.addEventListener("message",function(ev){if(typeof ev.data==="string"&amp;&amp;ev.data.indexOf("KCPCMAP:")===0){' +
+    'google.script.run.withSuccessHandler(function(x){document.getElementById("m").textContent="완료: "+x;})' +
+    '.withFailureHandler(function(e){document.getElementById("m").textContent="오류: "+e.message;}).saveMap(ev.data.slice(8));return;}' +
+    'if(typeof ev.data==="string"&amp;&amp;ev.data.indexOf("KCPCROSTER:")===0){' +
+    'google.script.run.withSuccessHandler(function(x){document.getElementById("m").textContent="완료: "+x;})' +
+    '.withFailureHandler(function(e){document.getElementById("m").textContent="오류: "+e.message;}).saveRoster(ev.data.slice(11));return;}' +
+    'if(typeof ev.data==="string"&amp;&amp;ev.data.indexOf("KCPCREPORT:")===0){' +
+    'var m=document.getElementById("m");m.textContent="업로드 중...";' +
+    'google.script.run.withSuccessHandler(function(x){m.textContent="완료: "+x;parent.postMessage("KCPCDONE:"+x,"*");})' +
+    '.withFailureHandler(function(e){m.textContent="오류: "+e.message;parent.postMessage("KCPCERR:"+e.message,"*");}).saveReport(ev.data.slice(11));}});' +
+    '&lt;/script&gt;');
+}
+
+// 관리자 전용: 폼에 넣을 이미지(base64)를 FormImage 탭에 조각으로 저장한다.
+function saveMap(b64) {
+  var me = String(Session.getActiveUser().getEmail() || '').toLowerCase();
+  if (me !== ADMIN_EMAIL.toLowerCase()) throw new Error('권한이 없습니다');
+  if (!b64 || b64.length &lt; 1000 || b64.length &gt; 400000) throw new Error('이미지 크기 오류');
+  var ss = getSs_();
+  if (!ss) throw new Error('setup을 먼저 실행하세요');
+  var sh = ss.getSheetByName('FormImage') || ss.insertSheet('FormImage');
+  var rows = [];
+  for (var p = 0; p &lt; b64.length; p += REPORT_CHUNK) rows.push(['~' + b64.substr(p, REPORT_CHUNK)]);
+  sh.clear();
+  sh.getRange(1, 1, rows.length, 1).setNumberFormat('@').setValues(rows);
+  SpreadsheetApp.flush();
+  writeLog_(me, 'IMAGE_UPLOAD');
+  return rows.length + ' chunks, ' + b64.length + ' chars';
+}
+
+function saveReport(text) {
+  var me = String(Session.getActiveUser().getEmail() || '').toLowerCase();
+  if (me !== ADMIN_EMAIL.toLowerCase()) throw new Error('권한이 없습니다');
+  if (!text || text.length &lt; 1000 || text.toLowerCase().indexOf('&lt;html') === -1) {
+    throw new Error('올바른 HTML 파일이 아닙니다');
+  }
+  var ss = getSs_();
+  if (!ss) throw new Error('setup을 먼저 실행하세요');
+  var sh = reportSheet_(ss, true);
+  var rows = [];
+  for (var p = 0; p &lt; text.length; p += REPORT_CHUNK) {
+    rows.push(['~' + text.substr(p, REPORT_CHUNK)]); // 앞의 ~는 수식 오인 방지용
+  }
+  sh.clear();
+  sh.getRange(1, 1, rows.length, 1).setNumberFormat('@').setValues(rows);
+  SpreadsheetApp.flush();
+  writeLog_(me, 'REPORT_UPLOAD');
+  return rows.length + ' chunks, ' + text.length + ' chars';
+}
+
+function readOfficers_() {
+  try {
+    var sh = getSs_().getSheetByName('임원소개');
+    if (!sh) return [];
+    var rows = sh.getDataRange().getValues();
+    var out = [];
+    for (var i = 1; i &lt; rows.length; i++) {
+      var r = rows[i];
+      if (!String(r[1] || '').trim()) continue;
+      out.push({ role: String(r[0] || '').trim(), ko: String(r[1] || '').trim(),
+        en: String(r[2] || '').trim(), em: String(r[3] || '').trim(),
+        ph: String(r[4] || '').trim(), img: String(r[5] || '').replace(/\s+/g, '') });
+    }
+    return out;
+  } catch (e) { return []; }
+}
+
+function readPastOfficers_(all) {
+  try {
+    var sh = getSs_().getSheetByName('임원');
+    if (!sh) return [];
+    var rows = sh.getDataRange().getValues();
+    var out = [];
+    for (var i = 1; i &lt; rows.length; i++) {
+      var r = rows[i];
+      var yr = String(r[0] || '').trim();
+      var role = String(r[1] || '').trim();
+      if (!yr || !role) continue;
+      if (!all &amp;&amp; yr === 'FY2027') continue;
+      out.push({ yr: yr, role: role, ko: String(r[2] || '').trim(), en: String(r[3] || '').trim() });
+    }
+    return out;
+  } catch (e) { return []; }
+}
+
+function renderOfficers_(email) {
+  var base = baseUrl_();
+  var list = readOfficers_();
+  var cards = list.map(function (o) {
+    var img = o.img ? '&lt;img src="data:image/jpeg;base64,' + o.img + '" alt="" style="width:84px;height:84px;border-radius:50%;object-fit:cover;flex:none;"&gt;' : '';
+    var contact = '&lt;p class="muted" style="margin:6px 0 0;word-break:break-all;"&gt;' + esc_(o.em) + (o.ph ? '&lt;br&gt;' + esc_(o.ph) : '') + '&lt;/p&gt;';
+    var nmMain = LANG_ === 'en' &amp;&amp; o.en ? o.en : o.ko;
+    var nmSub = LANG_ === 'en' &amp;&amp; o.en ? o.ko : o.en;
+    return '&lt;div class="card"&gt;&lt;div style="display:flex;gap:16px;align-items:center;"&gt;' + img +
+      '&lt;div&gt;&lt;span class="eb" style="margin:0 0 6px;"&gt;' + esc_(role_(o.role)) + '&lt;/span&gt;' +
+      '&lt;div style="font-size:19px;font-weight:700;"&gt;' + esc_(nmMain) + '&lt;/div&gt;' +
+      (nmSub ? '&lt;div class="en"&gt;' + esc_(nmSub) + '&lt;/div&gt;' : '') + contact + '&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;';
+  }).join('');
+  var curPanel = '&lt;p class="sub"&gt;' + t_('FY2027 안수집사회 임원', 'FY2027 Officers') + '&lt;/p&gt;' +
+    (list.length ? cards : '&lt;p&gt;' + t_('임원 소개가 아직 준비되지 않았습니다.', 'Officer introductions are not available yet.') + '&lt;/p&gt;') +
+    (list.length ? '&lt;p style="font-size:11px;color:var(--mut);text-align:center;margin-top:2px;"&gt;' + t_('사진은 파일이 아니라 스프레드시트 안의 데이터로 저장돼, 교회 계정으로 로그인한 안수집사회 회원만 볼 수 있고, 주소만 알아서는 못 봅니다. 저장 정보는 이름·연락처·사진뿐이라 민감 정보가 없습니다.', 'Photos are stored as data inside the spreadsheet, not as files, so only deacons signed in with a church account can see them; knowing the address is not enough. Stored information is limited to name, contact details, and photo.') + '&lt;/p&gt;' : '');
+  var past = readPastOfficers_();
+  var roleOrder = { '회장': 1, '부회장': 2, '총무': 3, '회계': 4, '서기': 5, '기획': 6 };
+  var byYear = {};
+  past.forEach(function (o) { (byYear[o.yr] = byYear[o.yr] || []).push(o); });
+  var years = Object.keys(byYear).sort().reverse();
+  years = years.filter(function (yr) {
+    return byYear[yr].some(function (o) { return !!o.ko; });
+  });
+  var cfCards = years.map(function (yr, idx) {
+    var rowsHtml = byYear[yr].slice().sort(function (a, b) {
+      return (roleOrder[a.role] || 9) - (roleOrder[b.role] || 9);
+    }).map(function (o) {
+      var nm = o.ko
+        ? '&lt;b&gt;' + esc_(o.ko) + '&lt;/b&gt;' + (o.en ? ' &lt;span class="en"&gt;' + esc_(o.en) + '&lt;/span&gt;' : '')
+        : '&lt;span class="muted"&gt;N/A&lt;/span&gt;';
+      return '&lt;p style="margin:0;padding:8px 0;border-bottom:1px solid #e3dccb;"&gt;' +
+        '&lt;span class="eb" style="margin:0 8px 0 0;"&gt;' + esc_(role_(o.role)) + '&lt;/span&gt;' + nm + '&lt;/p&gt;';
+    }).join('');
+    var named = byYear[yr].filter(function (o) { return !!o.ko; }).length;
+    return '&lt;div class="cfcard" data-i="' + idx + '"&gt;&lt;div class="cfscroll"&gt;' +
+      '&lt;span style="display:inline-block;background:#000000;color:#fff;font-weight:700;border-radius:8px;padding:5px 13px;font-size:16px;"&gt;' + esc_(yr) + '&lt;/span&gt;' +
+      ' &lt;span class="muted" style="font-size:13px;"&gt;' + (LANG_ === 'en' ? named + ' officers' : '임원 ' + named + '명') + '&lt;/span&gt;' +
+      rowsHtml +
+      '&lt;/div&gt;&lt;/div&gt;';
+  }).join('');
+  var pastPanel = '&lt;p class="sub"&gt;' + t_('역대 임원 명단', 'Past Officers') + (years.length ? ' (' + esc_(years[years.length - 1]) + ' ~ ' + esc_(years[0]) + ')' : '') + '&lt;/p&gt;' +
+    (years.length
+      ? '&lt;p class="muted" style="margin:0 0 10px;"&gt;' + t_('옆으로 밀거나 옆 카드를 눌러 연도를 넘깁니다.', 'Swipe or tap a side card to change the year.') + '&lt;/p&gt;' +
+        '&lt;div class="cfwrap" id="cfw"&gt;&lt;div class="cftrack" id="cft"&gt;' + cfCards + '&lt;/div&gt;&lt;/div&gt;' +
+        '&lt;div style="display:flex;gap:8px;justify-content:center;margin-top:12px;"&gt;' +
+        '&lt;button class="sb" id="cfPrev" type="button"&gt;' + t_('← 최근 연도', '← Newer') + '&lt;/button&gt;' +
+        '&lt;button class="sb" id="cfNext" type="button"&gt;' + t_('옛 연도 →', 'Older →') + '&lt;/button&gt;&lt;/div&gt;'
+      : '&lt;p&gt;' + t_('역대 임원 명단이 아직 준비되지 않았습니다.', 'The past officers list is not available yet.') + '&lt;/p&gt;');
+  var script = '&lt;script&gt;(function(){' +
+    'var bc=document.getElementById("tabC"),bp=document.getElementById("tabP"),pc=document.getElementById("pc"),pp=document.getElementById("pp");' +
+    'var cflayout=null;' +
+    'function tab(cur){pc.style.display=cur?"":"none";pp.style.display=cur?"none":"";bc.className=cur?"sb on":"sb";bp.className=cur?"sb":"sb on";if(!cur&amp;&amp;cflayout)cflayout();}' +
+    'bc.onclick=function(){tab(true);};bp.onclick=function(){tab(false);};' +
+    'var track=document.getElementById("cft");' +
+    'if(track){var cards=track.children,idx=0,lastSwipe=0;' +
+    'function layout(){if(!cards.length||!track.parentNode.offsetWidth)return;var cw=cards[0].offsetWidth+12;var view=track.parentNode.offsetWidth;' +
+    'track.style.transform="translateX("+((view-(cw-12))/2-idx*cw)+"px)";' +
+    'for(var i=0;i&lt;cards.length;i++){var off=i-idx;cards[i].style.transform=off===0?"rotateY(0) scale(1)":"rotateY("+(off&gt;0?-30:30)+"deg) scale(.9)";' +
+    'cards[i].style.opacity=Math.abs(off)&gt;2?.25:1;cards[i].className="cfcard"+(off===0?" on":"");}}' +
+    'function set(i){idx=Math.max(0,Math.min(cards.length-1,i));layout();}' +
+    'for(var k=0;k&lt;cards.length;k++){(function(n){cards[n].addEventListener("click",function(){if(Date.now()-lastSwipe&lt;400)return;if(n!==idx)set(n);});})(k);}' +
+    'document.getElementById("cfPrev").onclick=function(){set(idx-1);};' +
+    'document.getElementById("cfNext").onclick=function(){set(idx+1);};' +
+    'var w=document.getElementById("cfw"),sx=0,sy=0,on=false;' +
+    'w.addEventListener("pointerdown",function(e){sx=e.clientX;sy=e.clientY;on=true;});' +
+    'w.addEventListener("pointerup",function(e){if(!on)return;on=false;var dx=e.clientX-sx,dy=e.clientY-sy;' +
+    'if(Math.abs(dx)&gt;55&amp;&amp;Math.abs(dx)&gt;Math.abs(dy)*1.4){lastSwipe=Date.now();set(idx+(dx&lt;0?1:-1));}});' +
+    'w.addEventListener("pointercancel",function(){on=false;});' +
+    'window.addEventListener("resize",layout);cflayout=layout;layout();}' +
+    '})();&lt;/script&gt;';
+  var inner = '&lt;style&gt;.sb{border:1px solid #d9d1bc;background:#fff;color:#000000;border-radius:8px;padding:7px 12px;font-size:14px;cursor:pointer}' +
+    '.sb.on{background:#000000;color:#fff;border-color:#000000}' +
+    '.cfwrap{overflow:hidden;perspective:1200px;padding:4px 0 2px}' +
+    '.cftrack{display:flex;gap:12px;transition:transform .5s cubic-bezier(.22,.8,.3,1)}' +
+    '.cfcard{flex:0 0 84%;background:#fff;border:1px solid #e7e0cd;border-radius:16px;box-shadow:0 8px 24px rgba(27,42,74,.12);padding:16px;height:min(560px,66vh);overflow:hidden;transition:transform .5s,opacity .5s;cursor:pointer}' +
+    '.cfscroll{height:100%;overflow:hidden}' +
+    '.cfcard.on .cfscroll{overflow-y:auto}' +
+    '.cfcard.on{cursor:default}&lt;/style&gt;' +
+    '&lt;h1&gt;' + t_('임원 소개', 'Officers') + '&lt;/h1&gt;' +
+    '&lt;p style="margin:0 0 14px"&gt;&lt;button class="sb on" id="tabC" type="button"&gt;' + t_('현재 임원', 'Current') + '&lt;/button&gt; ' +
+    '&lt;button class="sb" id="tabP" type="button"&gt;' + t_('역대 임원', 'Past') + '&lt;/button&gt;&lt;/p&gt;' +
+    '&lt;div id="pc"&gt;' + curPanel + '&lt;/div&gt;' +
+    '&lt;div id="pp" style="display:none"&gt;' + pastPanel + '&lt;/div&gt;' +
+    script;
+  return page_(inner, backBar_(base));
+}
+
+function readEvents_() {
+  try {
+    var sh = getSs_().getSheetByName('행사');
+    if (!sh) return [];
+    var rows = sh.getDataRange().getValues();
+    var out = [];
+    for (var i = 1; i &lt; rows.length; i++) {
+      var r = rows[i];
+      var yr = String(r[0] || '').trim();
+      var nm = String(r[2] || '').trim();
+      if (!yr || !nm) continue;
+      if (!/^FY/i.test(yr)) yr = 'FY' + yr;
+      out.push({ yr: yr, mo: String(r[1] || '').trim(), nm: nm,
+        who: String(r[3] || '').trim(), place: String(r[4] || '').trim(),
+        scale: String(r[5] || '').trim(), budget: String(r[6] || '').trim(),
+        link: String(r[7] || '').trim(),
+        retro: String(r[8] || '').trim(), stat: String(r[10] || '').trim() });
+    }
+    return out;
+  } catch (e) { return []; }
+}
+
+function eventRow_(ev) {
+  var MON_ = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var mo = ev.mo ? (LANG_ === 'en' ? (MON_[parseInt(ev.mo, 10)] || ev.mo) : esc_(ev.mo) + '\uC6D4') : '\u2014';
+  var plan = ev.stat === '\uACC4\uD68D\uB9CC \uD655\uC778'
+    ? ' &lt;span style="display:inline-block;padding:1px 8px;border-radius:9px;font-size:11.5px;font-weight:700;background:#fef7e0;color:#9a6700;vertical-align:2px;"&gt;' + t_('\uACC4\uD68D\uB9CC \uD655\uC778 (\uAC1C\uCD5C \uAE30\uB85D \uC5C6\uC74C)', 'Planned only (no record it was held)') + '&lt;/span&gt;' : '';
+  var sub = '';
+  if (ev.retro) sub += '&lt;span style="display:block;font-size:12.5px;color:#5B6B85;margin-top:2px;"&gt;' + esc_(ev.retro) + '&lt;/span&gt;';
+  var sb = [];
+  if (ev.scale) sb.push(esc_(ev.scale));
+  if (ev.budget) sb.push(esc_(ev.budget));
+  if (sb.length) sub += '&lt;span style="display:block;font-size:12.5px;color:var(--mut);margin-top:2px;"&gt;' + sb.join(' \u00B7 ') + '&lt;/span&gt;';
+  var TD_ = 'padding:6px 8px;border-bottom:1px solid #F1EDE0;vertical-align:top;';
+  return '&lt;tr&gt;&lt;td style="' + TD_ + 'font-weight:700;color:#000000;white-space:nowrap;"&gt;' + mo + '&lt;/td&gt;' +
+    '&lt;td style="' + TD_ + '"&gt;&lt;b&gt;' + esc_(ev.nm) + '&lt;/b&gt;' + plan + sub + '&lt;/td&gt;' +
+    '&lt;td style="' + TD_ + '"&gt;' + (ev.place ? esc_(ev.place) : '\u2014') + '&lt;/td&gt;' +
+    '&lt;td style="' + TD_ + '"&gt;' + (ev.who ? esc_(ev.who) : '\u2014') + '&lt;/td&gt;&lt;/tr&gt;';
+}
+function eventTable_(rowsHtml) {
+  var TH_ = 'text-align:left;padding:6px 8px;border-bottom:2px solid #E7E2D6;';
+  return '&lt;div style="overflow-x:auto;"&gt;&lt;table style="width:100%;border-collapse:collapse;font-size:13.5px;min-width:430px;"&gt;' +
+    '&lt;tr&gt;&lt;th style="' + TH_ + '"&gt;' + t_('\uC6D4', 'Month') + '&lt;/th&gt;&lt;th style="' + TH_ + '"&gt;' + t_('\uD589\uC0AC', 'Event') + '&lt;/th&gt;&lt;th style="' + TH_ + '"&gt;' + t_('\uC7A5\uC18C', 'Place') + '&lt;/th&gt;&lt;th style="' + TH_ + '"&gt;' + t_('\uB2F4\uB2F9', 'Lead') + '&lt;/th&gt;&lt;/tr&gt;' + rowsHtml + '&lt;/table&gt;&lt;/div&gt;';
+}
+
+function eventsByYear_(evs) {
+  var g = {};
+  evs.forEach(function (ev) { (g[ev.yr] = g[ev.yr] || []).push(ev); });
+  Object.keys(g).forEach(function (yr) {
+    g[yr].sort(function (a, b) {
+      var ma = parseInt(a.mo, 10), mb = parseInt(b.mo, 10);
+      if (isNaN(ma) &amp;&amp; isNaN(mb)) return 0;
+      if (isNaN(ma)) return 1;
+      if (isNaN(mb)) return -1;
+      var ka = ma &gt;= 10 ? ma - 12 : ma, kb = mb &gt;= 10 ? mb - 12 : mb;
+      return ka - kb;
+    });
+  });
+  return g;
+}
+
+function renderEvents_() {
+  var base = baseUrl_();
+  var evs = readEvents_();
+  var g = eventsByYear_(evs);
+  var years = Object.keys(g).sort().reverse();
+  var sections = years.map(function (yr) {
+    var rowsHtml = eventTable_(g[yr].map(eventRow_).join(''));
+    return '&lt;div class="card"&gt;&lt;h2&gt;&lt;a target="_top" style="color:inherit;text-decoration:none;" href="' +
+      esc_((base ? base + '?page=year&amp;fy=' + yr : '?page=year&amp;fy=' + yr) + lq_()) + '"&gt;' + esc_(yr) + '&lt;/a&gt;' +
+      ' &lt;span style="font-size:14px;color:var(--mut);font-weight:400;"&gt;' + g[yr].length + t_('건', ' events') + '&lt;/span&gt;&lt;/h2&gt;' + rowsHtml + '&lt;/div&gt;';
+  }).join('');
+  var inner = '&lt;h1&gt;' + t_('행사 목록', 'Events') + '&lt;/h1&gt;' +
+    '&lt;p class="sub"&gt;' + t_('연도별 안수집사회 행사 기록', 'Deacons events by year') + (years.length ? ' (' + esc_(years[years.length - 1]) + ' ~ ' + esc_(years[0]) + t_(', 총 ', ', ') + evs.length + t_('건)', ' total)') : '') + '&lt;/p&gt;' +
+    (evs.length ? sections : '&lt;p&gt;' + t_('행사 기록이 아직 준비되지 않았습니다.', 'Events are not available yet.') + '&lt;/p&gt;');
+  return page_(inner, backBar_(base));
+}
+
+function renderYear_(fy) {
+  var base = baseUrl_();
+  fy = String(fy || '').trim();
+  var fyGiven = fy !== '';
+  if (/^\d{4}$/.test(fy)) fy = 'FY' + fy;
+  if (!/^FY\d{4}$/.test(fy)) fy = '';
+  var offs = readPastOfficers_(true);
+  var evs = readEvents_();
+  var years = {};
+  offs.forEach(function (o) { years[o.yr] = true; });
+  evs.forEach(function (ev) { years[ev.yr] = true; });
+  if (!fy || !years[fy]) {
+    if (fyGiven) {
+      return page_('&lt;h1&gt;' + t_('해당 연도 자료가 없습니다', 'No records for that year') + '&lt;/h1&gt;&lt;p&gt;' + t_('주소의 연도를 확인해 주세요. 역대 행사는 행사 목록에서 연도별로 보실 수 있습니다.', 'Please check the year in the address. Past events are listed by year on the events page.') + '&lt;/p&gt;', backBar_(base));
+    }
+    var ks = Object.keys(years).sort().reverse();
+    fy = ks[0] || 'FY2027';
+  }
+  var roleOrder = { '회장': 1, '부회장': 2, '총무': 3, '회계': 4, '서기': 5, '기획': 6 };
+  var myOffs = offs.filter(function (o) { return o.yr === fy; })
+    .sort(function (a, b) { return (roleOrder[a.role] || 9) - (roleOrder[b.role] || 9); });
+  var named = myOffs.filter(function (o) { return !!o.ko; });
+  var offHtml = named.length
+    ? myOffs.map(function (o) {
+        var nm = o.ko
+          ? '&lt;b&gt;' + esc_(o.ko) + '&lt;/b&gt;' + (o.en ? ' &lt;span class="en"&gt;' + esc_(o.en) + '&lt;/span&gt;' : '')
+          : '&lt;span class="muted"&gt;N/A&lt;/span&gt;';
+        return '&lt;p style="margin:0;padding:8px 0;border-bottom:1px solid #e3dccb;"&gt;&lt;span class="eb" style="margin:0 8px 0 0;"&gt;' + esc_(role_(o.role)) + '&lt;/span&gt;' + nm + '&lt;/p&gt;';
+      }).join('')
+    : '&lt;p class="muted" style="margin:0;"&gt;N/A&lt;/p&gt;';
+  var myEvs = evs.filter(function (ev) { return ev.yr === fy; });
+  var g = eventsByYear_(myEvs);
+  var evHtml = myEvs.length ? eventTable_(g[fy].map(eventRow_).join('')) : '&lt;p class="muted" style="margin:0;"&gt;' + t_('기록된 행사가 없습니다.', 'No events recorded.') + '&lt;/p&gt;';
+  var inner = '&lt;h1&gt;' + esc_(fy) + t_(' 연도 상세', ' Year in Detail') + '&lt;/h1&gt;' +
+    '&lt;p class="muted" style="margin:0 0 14px;"&gt;&lt;a target="_top" href="' + esc_((base ? base + '?page=officers' : '?page=officers') + lq_()) + '"&gt;' + t_('임원 소개', 'Officers') + '&lt;/a&gt; · ' +
+    '&lt;a target="_top" href="' + esc_((base ? base + '?page=events' : '?page=events') + lq_()) + '"&gt;' + t_('행사 목록', 'Events') + '&lt;/a&gt;&lt;/p&gt;' +
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('임원', 'Officers') + '&lt;/h2&gt;' + offHtml + '&lt;/div&gt;' +
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('행사', 'Events') + '&lt;/h2&gt;' + evHtml + '&lt;/div&gt;';
+  return page_(inner, backBar_(base));
+}
+
+function isOfficer_(email) {
+  if (!email) return false;
+  if (email === ADMIN_EMAIL.toLowerCase()) return true;
+  return readOfficers_().some(function (o) {
+    return String(o.em || '').toLowerCase().trim() === email;
+  });
+}
+
+function renderOfficerOnly_() {
+  var base = baseUrl_();
+  var inner = '&lt;h1&gt;' + t_('임원 전용 자료', 'Officer only') + '&lt;/h1&gt;' +
+    '&lt;p&gt;' + t_('이 자료는 현 임원만 보실 수 있습니다.', 'This page is available to current officers only.') + '&lt;/p&gt;' +
+    '&lt;p class="muted"&gt;' + t_('문의: ', 'Contact: ') + esc_(CONTACT_EMAIL) + '&lt;/p&gt;';
+  return page_(inner, backBar_(base));
+}
+
+function handoverData_() {
+  return [
+    { role: '회장', core: '본회를 대표하며 본회의 제반 업무를 관장한다 (회칙 제8조)',
+      annual: ['9월: 정기총회 — 전임 회장이 사회를 보고 결산보고 확인과 차기 회장 선출을 진행한다. 신임 회장은 총회 직후 임원 구성(부회장·총무·서기·회계 임명)에 들어간다',
+        '10월: 임시총회(회계년도 첫 월례회)에서 신년도 사업계획과 회비·예산(안) 확정을 주재한다. 첫 임원회 소집',
+        '1월: 정기모임 + 당회와의 만찬회(안수집사회가 초대) 주관 — 담임목사 권면/질의응답 포함',
+        '5-6월: 당회 만찬회(당회가 초대) 참석 조율, 정기모임 + 신임 안수집사 환영식',
+        '7-8월: 정기총회·영성수련회 준비 총괄, 차기 회장 후보 추천 절차 준비 (후보 사전 의사 확인, 선출 방식 점검)',
+        '수시: 회칙 개정 필요 시 총회에 발의'],
+      regular: ['임원회 소집 및 주재, 개회 기도', '회원 대상 이메일 공지 전담', '주요 지출 전 회원 전체 카톡으로 사전 공지하고 동의를 구하는 절차 진행', '교역자·장로 섭외와 연락 (수련회 강사, 만찬회 권면 목사, 당회 연락 창구와의 일정 조율)', '교회 행사 시 안수집사회 대표 참석 및 당회 보고/공유'],
+      pass: ['회칙 파일 (전임에게 전달받아 임원진에게 공유한 실례가 있다)', '임원단 공유 드라이브 폴더(안수집사회장단) 접근과 전년도 운영 계획·회의록 위치', '당회/교역자 측 연락 창구 명단 (이름·역할 기준, 연락처 자체는 대면 인계)', '진행 중이거나 미결인 현안 목록 (정해진 양식은 없음)'],
+      src: '회칙 / FY2027 임원 회의록 (2026-09-21) / FY2025·FY2026 임원 회의록' },
+    { role: '부회장', core: '회장을 보좌하며 회장 유고 시 그 직무를 대행한다 (회칙 제8조)',
+      annual: ['연 단위로 부회장에게 배정된 고유 업무는 회의록에서 확인되지 않는다 (회칙상 역할은 회장 보좌와 유고 시 직무 대행이다)', 'FY2021에는 부회장이 공석이었고, FY2022 임시총회에서 부회장 대행 관련 규정을 다룬 기록이 있다'],
+      regular: ['임원회 폐회 기도 담당이 반복적으로 확인된다 (관행으로 보이며 명문화된 규정은 아니다)', '그 외 정기 업무는 회의록에 별도로 기록돼 있지 않다'],
+      pass: ['부회장 고유의 문서·계정·담당표는 회의록에 등장하지 않는다. 실제 실무 범위는 관계자 확인이 필요하다'],
+      src: '회칙 / FY2025 임원회의록 (14차) / FY2026 임원 회의록 (1차)' },
+    { role: '총무', core: '각종 회의에서 의결된 사항을 시행한다 (회칙 제8조). 실제로는 행사 실무와 회원 공지의 실행 창구다',
+      annual: ['10-11월: 교회 대형 행사(기공식 등) 현장 실무 — 표지판·안내 지도 제작, 안내 요원 배치', '1월: 정기모임 + 당회 연찬회 준비 담당', '4-6월: 하이킹 등 친교 행사 담당, 피크닉/신임 안수집사 환영식 실무', '수시: 교회 행사 봉사 담당자 배정 (주차장 현장 안내 봉사 등)'],
+      regular: ['카톡 단체 공지 전담 (이메일 공지는 회장)', '임원회 의결 사항의 실행 점검과 행사 준비물·담당 배정표 관리', '토요새벽 대표기도자 리마인더 연락 분담 (임원단 공동 분담)'],
+      pass: ['단체 카톡방 운영 권한과 회원 공지 방식', '행사별 준비물 목록·담당 배정 자료, 표지판 등 제작 파일', '교회 시설 예약 창구와 절차 (모임 장소 예약, AV 요청 방식)'],
+      src: '회칙 / FY2025·FY2026 임원 회의록 / FY26 사역·연락담당 자료' },
+    { role: '서기', core: '회의록을 작성하고 회의 결과를 보고한다 (회칙 제8조)',
+      annual: ['9월: 정기총회 회의록 작성 — 결산보고와 회장 선출 결과를 기록', '9월: 영성수련회 일정 초안 작성에 참여', '연중: 정기모임(연 4회)·임원회 회의록 작성과 보관'],
+      regular: ['모든 회의(임원회/정기모임/총회) 회의록 작성', '정기모임 순서지 제작', '행사 참석 여부 명단 작성·관리', '회원 출석 관련 접수 창구 (월례회 불참 사전 통보는 서기에게 — 회칙 제6조)'],
+      pass: ['회의록 파일 아카이브 전체 (임원단 공유 드라이브의 회의록 폴더)', '순서지 양식과 샘플 파일', '참석/출석 명단 양식'],
+      src: '회칙 / FY2025·FY2026 임원 회의록 / 정기모임(총회) 회의록 (2026-9-11)' },
+    { role: '회계', core: '재정을 관리한다 (회칙 제8조). 회비 징수, 지출 집행, 정기 보고, 잔액 인계까지가 실제 업무 범위다',
+      annual: ['9-10월: 전임 회계에게서 잔금 인수인계 — 수표 또는 Zelle로 이관하고 장부에 기록하는 것이 반복된 실례다', '10-11월: 연간 예산안 준비와 임시총회의 회비·예산(안) 확정 지원', '10월: 연회비 납부 공지 — 가능한 한 빨리 전체 카톡에 공지', '9월: 정기총회에서 결산보고(수입/지출/잔액)와 회비 납부 방법 안내', '연중: 선교·구제 지원금, 경조사비 등 의결된 지출 집행. 예산 원칙은 최소 금액(약 $500)만 이월하고 회비는 사역에 적극 사용'],
+      regular: ['정기모임마다 회계보고 (수입/지출/잔고와 회비 납부자 현황)', '회비 납부 현황 관리 (납부자 명단 유지, 미납 시 안내)', '행사별 소액 지출 정산 (토요새벽 모임비, 행사 준비물 등)'],
+      pass: ['회계 장부 파일 (다년도 누적 장부 — FY2027 회계내역 파일에 2018년 기록부터 누적)', '은행 계좌와 체크북 (계좌 정보 자체는 대면 인계)', '잔금 전액 (총회 전후 이관)', '회비 납부 채널 운영 상태 (Zelle/Venmo/현금·수표 — 세부 계정은 대면 인계)', '전년도 이월금 내역과 미납 회비 현황'],
+      src: '회칙 / 정기모임·정기총회 회계보고 / FY2027 안수집사회 회계내역 / FY2025·FY2026 임원 회의록' },
+    { role: '기획', core: '회칙에 없는 운영상 직책으로 FY2025-FY2026에만 운영됐고 FY2027에는 없다. 주요 행사의 기획과 프로그램 준비를 맡았다',
+      annual: ['10월: Fall Family Festival 기획·준비 확인과 참여 독려', '1-2월/9월: 영성수련회 기획 (장소 섭외·문의, 프로그램 초안)', '4-6월: 전교인 걷기대회·피크닉 등 행사 기획안 작성과 진행'],
+      regular: ['행사 기획안 문서 작성·보관 (수련회 기획안, 걷기대회 기획안 등)', '행사 프로그램 자료 준비 (수련회 PPT/찬양곡 준비 등)'],
+      pass: ['행사 기획안 파일 일체와 행사 회고 자료', '행사 장소·업체 창구 명단 (장소명 수준)'],
+      src: 'FY2025·FY2026 임원 회의록 / FY26 사역 자료 / 행사 기획안 파일' }
+  ];
+}
+
+
+function renderHandover_() {
+  var base = baseUrl_();
+  function list(title, items) {
+    return '&lt;p style="margin:12px 0 2px;"&gt;&lt;b&gt;' + title + '&lt;/b&gt;&lt;/p&gt;' +
+      items.map(function (t) { return '&lt;p style="margin:0;padding:5px 0 5px 14px;text-indent:-14px;font-size:14.5px;"&gt;· ' + esc_(t) + '&lt;/p&gt;'; }).join('');
+  }
+  var cards = handoverData_().map(function (r) {
+    return '&lt;div class="card"&gt;&lt;h2&gt;' + esc_(role_(r.role)) + '&lt;/h2&gt;' +
+      '&lt;p style="margin:0 0 4px;"&gt;' + esc_(r.core) + '&lt;/p&gt;' +
+      list(t_('연간 주요 업무', 'Main Annual Duties'), r.annual) + list(t_('정기 업무', 'Regular Duties'), r.regular) + list(t_('인수인계 시 넘길 것', 'What to Hand Over'), r.pass) +
+      '&lt;p class="muted" style="margin:10px 0 0;font-size:12.5px;"&gt;' + t_('주요 출처: ', 'Key sources: ') + esc_(r.src) + '&lt;/p&gt;&lt;/div&gt;';
+  }).join('');
+  var common = '&lt;div class="card"&gt;&lt;h2&gt;' + t_('공통 인수인계', 'Common Handover') + '&lt;/h2&gt;' +
+    ['임원단 공유 드라이브 폴더(안수집사회장단): 운영 계획, 회의록, 회계 파일의 실제 보관처 — 임원 교체 시 접근이 이어져야 한다',
+     '교회 이메일 사용 권장: 사역에는 교회 이메일을 쓰도록 권장된 기록이 있다 (전임자의 사역 이메일을 후임자가 이어받을 수 있기 때문)',
+     '회원 명단 파일: 연도별 명단 파일이 드라이브에 별도로 유지된다',
+     '자료 메모: 회계·서기·회장은 자료가 풍부하고 총무·기획은 보통, 부회장은 회의록 기록이 적어 관계자 확인이 필요하다'].map(function (t) {
+      return '&lt;p style="margin:0;padding:5px 0 5px 14px;text-indent:-14px;font-size:14.5px;"&gt;· ' + esc_(t) + '&lt;/p&gt;';
+    }).join('') + '&lt;/div&gt;';
+  var inner = '&lt;h1&gt;' + t_('직책별 인수인계', 'Handover by Role') + '&lt;/h1&gt;' +
+    '&lt;p class="sub"&gt;' + t_('회칙과 지난 회의록·운영 계획에서 확인된 내용만 정리했습니다', 'Compiled only from the bylaws, past minutes, and operating plans') + '&lt;/p&gt;' +
+    cards + common;
+  return page_(inner, backBar_(base));
+}
+
+
+// ─── 지금 준비 중인 행사: FFF 준비 자료 (임원 전용) ───
+function renderFFF_() {
+  var base = baseUrl_();
+  function li(t) { return '&lt;p style="margin:0;padding:5px 0 5px 14px;text-indent:-14px;font-size:14.5px;"&gt;· ' + t + '&lt;/p&gt;'; }
+  function chip(t) { return '&lt;span style="display:inline-block;background:#EDE9DC;color:#F26A1B;font-size:12.5px;font-weight:700;padding:4px 11px;border-radius:999px;margin:0 4px 6px 0;"&gt;' + t + '&lt;/span&gt;'; }
+  var secRows = [
+    ['1', t_('정문 체크인 (좌·우)', 'Main entrance check-in (L/R)'), '4', t_('체크인 확인, 전원 보안 게이트로 입장 안내', 'Verify check-in; guide everyone through the security gate')],
+    ['1', t_('Kiss &amp; Ride 입구 게이트', 'Kiss &amp; Ride entrance gate'), '2', t_('체크인 확인, 입장 안내', 'Verify check-in; guide entry')],
+    ['1', t_('기도실 입구', 'Prayer room entry'), '1', t_('출입 통제, 쓰레기 카트 이동 통제', 'No entry; control trash cart traffic')],
+    ['1', t_('MPR 사복 감시', 'MPR undercover surveillance'), '2', t_('인파 속 수상한 사람 감시', 'Watch for suspicious people in the crowd')],
+    ['1', t_('MPR 뒷복도 문', 'MPR back hallway door'), '1', t_('출입 통제, 회색지대 순찰', 'No entry; patrol gray areas')],
+    ['2', t_('CCPC 입구', 'CCPC entrance'), '2', t_('출입 통제, 수상한 사람 감시', 'No entry; watch for suspicious people')],
+    ['2', t_('SENT 학교 문', 'SENT school door'), '2', t_('출입 통제, 감시', 'No entry; surveillance')],
+    ['2', t_('CCPC MPR·화장실 복도', 'CCPC MPR·restroom hallway'), '1', t_('감시, 회색지대 순찰', 'Surveillance; patrol gray areas')],
+    ['2', t_('Promiseland·AWANA 복도', 'Promiseland·AWANA hallway'), '1', t_('출입 통제, 순찰', 'No entry; patrol')],
+    ['2', t_('Grace Chapel 복도', 'Grace Chapel hallway'), '2', t_('감시', 'Surveillance')],
+    ['2', t_('Word Chalet 뒷화장실 복도', 'Word Chalet back restroom hallway'), '1', t_('감시', 'Surveillance')]
+  ];
+  var table = '&lt;div style="overflow-x:auto;"&gt;&lt;table style="width:100%;border-collapse:collapse;font-size:13.5px;min-width:430px;"&gt;' +
+    '&lt;tr&gt;&lt;th style="text-align:left;padding:6px 8px;border-bottom:2px solid #E7E2D6;"&gt;' + t_('층', 'Floor') + '&lt;/th&gt;&lt;th style="text-align:left;padding:6px 8px;border-bottom:2px solid #E7E2D6;"&gt;' + t_('위치', 'Location') + '&lt;/th&gt;&lt;th style="text-align:left;padding:6px 8px;border-bottom:2px solid #E7E2D6;"&gt;' + t_('인원', 'People') + '&lt;/th&gt;&lt;th style="text-align:left;padding:6px 8px;border-bottom:2px solid #E7E2D6;"&gt;' + t_('역할', 'Role') + '&lt;/th&gt;&lt;/tr&gt;';
+  secRows.forEach(function (r) {
+    table += '&lt;tr&gt;&lt;td style="padding:6px 8px;border-bottom:1px solid #F1EDE0;"&gt;' + r[0] + t_('층', 'F') + '&lt;/td&gt;&lt;td style="padding:6px 8px;border-bottom:1px solid #F1EDE0;"&gt;' + r[1] + '&lt;/td&gt;&lt;td style="padding:6px 8px;border-bottom:1px solid #F1EDE0;"&gt;' + r[2] + '&lt;/td&gt;&lt;td style="padding:6px 8px;border-bottom:1px solid #F1EDE0;"&gt;' + r[3] + '&lt;/td&gt;&lt;/tr&gt;';
+  });
+  table += '&lt;/table&gt;&lt;/div&gt;';
+  var checks = [
+    t_('FFF 총괄 담당 확정 (임원 회의 결정)', 'Name the FFF lead (officers decision)'),
+    t_('봉사자 모집 공지와 신청 폼 열기 — 목표 보안 19명 + 청소 18명', 'Open volunteer recruiting and the sign-up form - target: 19 security + 18 cleaning'),
+    t_('작년 보안 배치표를 올해 건물·행사 구성에 맞게 갱신', "Update last year's security assignment table for this year's layout"),
+    t_('배치도(Plan Map) 올해 판 확인 — 체크인, Info Desk·미아 보호, Photo Zone 위치', "Confirm this year's plan map - check-in, Info Desk &amp; lost children, Photo Zone"),
+    t_('행사 주최 측과 체크인 방식·입장 동선 협의', 'Coordinate check-in method and entry flow with the event organizers'),
+    t_('봉사자 오리엔테이션 일정 공지 (행사 전 주일 오후가 작년·재작년 방식)', 'Announce the volunteer orientation (Sunday afternoon before the event, as in past years)'),
+    t_('봉사자 저녁식사 등 당일 지원 준비', 'Prepare day-of volunteer support such as dinner'),
+    t_('당일 비상 연락 체계와 역할별 담당자 명단 확정', 'Finalize the day-of emergency contact chain and assignment roster')
+  ];
+  var THF = 'text-align:left;padding:6px 8px;border-bottom:2px solid #E7E2D6;';
+  var TDF = 'padding:6px 8px;border-bottom:1px solid #F1EDE0;vertical-align:top;';
+  var TDTF = TDF + 'font-weight:700;color:#000000;white-space:nowrap;';
+  function tblF(head, rowsHtml) { return '&lt;div style="overflow-x:auto;"&gt;&lt;table style="width:100%;border-collapse:collapse;font-size:13.5px;min-width:430px;"&gt;&lt;tr&gt;' + head + '&lt;/tr&gt;' + rowsHtml + '&lt;/table&gt;&lt;/div&gt;'; }
+  var schedRows = [
+    ['11:00 AM – 3:00 PM', '셋업 — 렌탈·조명·게임 스테이션·등록 테이블·음식 준비', 'Setup — rentals, lighting, game stations, registration table, food'],
+    ['3:00 – 4:30 PM', '봉사자 식사 (컵밥 #1101, 3:20–3:40 부서별 픽업) · 4:00부터 각자 봉사 위치로', 'Volunteer meal (cup rice #1101; pick-up by department 3:20–3:40) · to stations from 4:00'],
+    ['4:00 – 4:30 PM', '좋은이웃부 입장 (Fast Pass)', 'Good Neighbor entry (Fast Pass)'],
+    ['4:30 – 6:00 PM', '전 게임 스테이션·블레싱 카페 OPEN (전 스테이션 5:50 마감)', 'All game stations &amp; Blessing Café open (all stations close at 5:50)'],
+    ['5:50 PM', '예배실 오픈', 'Worship Center opens'],
+    ['6:00 – 7:10 PM', '전원 본당으로 이동해 예배', 'Everyone moves into the Worship Center for worship'],
+    ['7:10 – 7:15 PM', '축도 (류응렬 담임목사)', 'Benediction (Rev. Eung-Ryul Ryu)'],
+    ['7:15 PM', '해산', 'Dismissal'],
+    ['7:15 – 8:00 PM', '청소 — 안수집사회 담당', "Clean-up — deacons' assignment"]
+  ];
+  var schedTable = tblF('&lt;th style="' + THF + '"&gt;' + t_('시간', 'Time') + '&lt;/th&gt;&lt;th style="' + THF + '"&gt;' + t_('내용', 'What happens') + '&lt;/th&gt;',
+    schedRows.map(function (r) { return '&lt;tr&gt;&lt;td style="' + TDTF + '"&gt;' + r[0] + '&lt;/td&gt;&lt;td style="' + TDF + '"&gt;' + t_(r[1], r[2]) + '&lt;/td&gt;&lt;/tr&gt;'; }).join(''));
+  var cleanRows = [
+    ['1층', '1F', 'A구역', 'Zone A', '사무실 앞', 'Office front'],
+    ['1층', '1F', 'B구역', 'Zone B', 'Blessing Café와 카페 앞 복도', 'Blessing Café &amp; hallway in front of the café'],
+    ['1층', '1F', 'C구역', 'Zone C', 'MPR', 'MPR'],
+    ['1층', '1F', '지원', 'Support', '수거·봉투조, 롤링 카트조', 'Collection/bagging team, rolling cart team'],
+    ['2층', '2F', 'D구역', 'Zone D', 'CCPC 로비·MPR', 'CCPC lobby·MPR'],
+    ['2층', '2F', 'E구역', 'Zone E', 'Well 안쪽', 'Inside the Well'],
+    ['2층', '2F', 'F구역', 'Zone F', 'Grace·Word Chapel 복도', 'Grace·Word Chapel hallways'],
+    ['2층', '2F', 'G구역', 'Zone G', 'Word Chalet 뒷화장실 복도', 'Word Chalet back restroom hallway'],
+    ['2층', '2F', '지원', 'Support', '카트조', 'Cart team']
+  ];
+  var cleanTable = tblF('&lt;th style="' + THF + '"&gt;' + t_('층', 'Floor') + '&lt;/th&gt;&lt;th style="' + THF + '"&gt;' + t_('구역', 'Zone') + '&lt;/th&gt;&lt;th style="' + THF + '"&gt;' + t_('내용', 'Area') + '&lt;/th&gt;',
+    cleanRows.map(function (r) { return '&lt;tr&gt;&lt;td style="' + TDTF + '"&gt;' + t_(r[0], r[1]) + '&lt;/td&gt;&lt;td style="' + TDF + '"&gt;' + t_(r[2], r[3]) + '&lt;/td&gt;&lt;td style="' + TDF + '"&gt;' + t_(r[4], r[5]) + '&lt;/td&gt;&lt;/tr&gt;'; }).join(''));
+  var inner = '&lt;h1&gt;' + t_('FFF 준비 자료', 'FFF Preparation Brief') + '&lt;/h1&gt;' +
+    '&lt;p class="sub"&gt;' + t_('종료된 행사 · 임원 전용', 'Past event · Officer only') + '&lt;/p&gt;' +
+    '&lt;div class="card"&gt;&lt;h2 style="font-size:19px;"&gt;🎃 ' + t_('올해 FFF — 10월 31일 (토요일)', "This year's FFF - Saturday, October 31") + ' &lt;span id="kcpcDday2" style="color:#F26A1B;"&gt;&lt;/span&gt;&lt;/h2&gt;' +
+    '&lt;p style="margin:0;"&gt;' + t_('안수집사회 역할: 행사 진행 및 안전 관리(Security) 지원', "Deacons' role: event operations and security support") + '&lt;/p&gt;' +
+    '&lt;p style="margin:6px 0 0;"&gt;' + t_('오후 4:30 – 7:30 · KCPC · 예상 2,000명 (봉사자 포함) · 특별 순서: 크리스천 일루셔니스트 David Laflin', '4:30 – 7:30 PM · KCPC · About 2,000 expected (incl. volunteers) · Featuring Christian illusionist David Laflin') + '&lt;/p&gt;' +
+    '&lt;p class="muted" style="font-size:12.5px;"&gt;' + t_('출처: 안수집사회 임원 회의록 (2026-09-21), 2026 FFF 공식 일정표', "Sources: Officers' meeting minutes (2026-09-21), 2026 FFF official schedule") + '&lt;/p&gt;&lt;/div&gt;' +
+    '&lt;script&gt;(function(){var t=new Date(2026,9,31),n=new Date();t.setHours(0,0,0,0);n.setHours(0,0,0,0);var d=Math.round((t-n)/864e5);var el=document.getElementById("kcpcDday2");if(el&amp;&amp;d&gt;=0)el.textContent="· D-"+d;})();&lt;/scr' + 'ipt&gt;' +
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('올해 당일 흐름 (2026 공식 일정)', "This Year's Run of Show (2026 Official Schedule)") + '&lt;/h2&gt;' + schedTable +
+    '&lt;p class="muted" style="font-size:12.5px;"&gt;' + t_('출처: 2026 FFF 공식 일정표', 'Source: 2026 FFF official schedule') + '&lt;/p&gt;&lt;/div&gt;' +
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('작년 운영 규모 (2025년 10월 31일)', "Last Year's Operation (October 31, 2025)") + '&lt;/h2&gt;' +
+    '&lt;p style="margin:0 0 6px;"&gt;' + chip(t_('보안 19명', 'Security 19')) + chip(t_('청소·쓰레기 18명', 'Cleaning/Trash 18')) + chip(t_('합계 37명 배치 계획', '37 assigned (plan)')) + '&lt;/p&gt;' +
+    '&lt;p style="margin:12px 0 2px;"&gt;&lt;b&gt;' + t_('보안 배치 (2025 FFF Security Plan)', 'Security Assignments (2025 FFF Security Plan)') + '&lt;/b&gt;&lt;/p&gt;' + table +
+    '&lt;p style="margin:12px 0 2px;"&gt;&lt;b&gt;' + t_('청소·쓰레기 배치 (18명)', 'Cleaning &amp; Trash Assignments (18)') + '&lt;/b&gt;&lt;/p&gt;' +
+    cleanTable +
+
+    li(t_('배치도 원본(2025 FFF Plan Map)에 보안 포인트와 쓰레기통 위치가 층별 지도로 표시돼 있습니다', 'The original plan map shows security points and trash can locations per floor')) +
+    '&lt;p class="muted" style="font-size:12.5px;"&gt;' + t_('출처: 2025 FFF Security Plan, 2025 FFF Plan Map', 'Sources: 2025 FFF Security Plan, 2025 FFF Plan Map') + '&lt;/p&gt;&lt;/div&gt;' +
+    '&lt;div class="card" style="background:#FFFBF2;"&gt;&lt;h2&gt;' + t_('작년 회고에서 확인되는 주의점', "Watch-outs from Last Year's Retrospective") + '&lt;/h2&gt;' +
+    li('&lt;b&gt;' + t_('계획 37명 vs 실제 참여 17명', 'Plan of 37 vs 17 actual') + '&lt;/b&gt; — ' + t_('작년 사역 문서에 기록된 실제 봉사 참여자는 17명입니다. 모집을 일찍, 넓게 해야 합니다', "last year's ministry document lists 17 actual participants. Recruit early and widely")) +
+    li('&lt;b&gt;' + t_('사전 오리엔테이션이 효과가 있었습니다', 'The pre-event orientation worked') + '&lt;/b&gt; — ' + t_('행사 전 오리엔테이션으로 안전 사항을 미리 들을 수 있어 좋았다는 회고가 남아 있습니다', 'the retrospective notes it was good to hear the safety briefing in advance')) +
+    li('&lt;b&gt;' + t_('총괄 결정이 늦었습니다', 'The lead was decided late') + '&lt;/b&gt; — ' + t_('작년에는 행사 8일 전 임원 회의(10/23)에서야 회장 총괄로 정했습니다. 올해는 총괄부터 먼저 정하면 모집과 배치가 빨라집니다', "last year the lead was set only 8 days before the event (10/23). Naming the lead first speeds everything up")) +
+    '&lt;p class="muted" style="font-size:12.5px;"&gt;' + t_('출처: 행사 기록 회고, FY2026 임원 회의록 1차 (2025-10-23)', "Sources: event retrospectives, FY2026 officers' minutes #1 (2025-10-23)") + '&lt;/p&gt;&lt;/div&gt;' +
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('봉사자 모집 방식 (재작년 사례, 2024년)', 'How Volunteers Were Recruited (2024)') + '&lt;/h2&gt;' +
+    li(t_('구글 폼 사인업으로 접수: 이름, 오리엔테이션 참석 여부, 당일 참석 여부', 'Google Form sign-up: name, orientation attendance, event-day attendance')) +
+    li(t_('접수 기간 10월 22일~27일, 오리엔테이션은 10월 27일 주일 오후 1:45', 'Sign-ups Oct 22-27; orientation Sunday Oct 27 at 1:45 PM')) +
+    li(t_('행사 당일 10월 31일 오후 5시~9시, 봉사자에게 저녁식사 제공', 'Event day Oct 31, 5-9 PM; dinner provided for volunteers')) +
+    '&lt;p class="muted" style="font-size:12.5px;"&gt;' + t_('출처: FFF 사인업 (Responses)', 'Source: FFF Sign-up (Responses)') + '&lt;/p&gt;&lt;/div&gt;' +
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('올해 준비 체크리스트', "This Year's Preparation Checklist") + '&lt;/h2&gt;' +
+    checks.map(function (c) { return '&lt;p style="margin:0;padding:5px 0;font-size:14.5px;"&gt;☐ ' + c + '&lt;/p&gt;'; }).join('') + '&lt;/div&gt;' +
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('원본 자료', 'Original Sources') + '&lt;/h2&gt;' +
+    '&lt;p style="margin:4px 0;"&gt;&lt;a target="_blank" rel="noopener" href="https://drive.google.com/file/d/13TOiIdz5ubT-zNmS77A7HhzQAj3HmHzP/view"&gt;2025 FFF Security Plan (PDF)&lt;/a&gt;&lt;/p&gt;' +
+    '&lt;p style="margin:4px 0;"&gt;&lt;a target="_blank" rel="noopener" href="https://drive.google.com/file/d/1ImMnWOSYtpL1kZe6hwfQDZRSRKAxxaX-/view"&gt;2025 FFF Plan Map (PDF)&lt;/a&gt;&lt;/p&gt;' +
+    '&lt;p style="margin:4px 0;"&gt;&lt;a target="_blank" rel="noopener" href="https://docs.google.com/document/d/19aUq-UrWrgeY4bL8uj4veOcGNAAT1mMN8m95HEwoVR0/edit"&gt;' + t_('FY26 FFF 봉사자안내', 'FY26 FFF Volunteer Guide') + '&lt;/a&gt;&lt;/p&gt;' +
+    '&lt;p style="margin:4px 0;"&gt;&lt;a target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/14s41YlxZUA1uv5ZI9SvNFIgGtX3sHsPS7fL1kIeNjgE/edit"&gt;' + t_('FFF 사인업 신청 응답', 'FFF Sign-up Responses') + '&lt;/a&gt;&lt;/p&gt;' +
+    '&lt;p style="margin:4px 0;"&gt;&lt;a target="_blank" rel="noopener" href="https://docs.google.com/document/d/1EFWhayV8f_3pURaHagFHqnklTnUxsNfzGW8bUMltQWM/edit"&gt;' + t_('임원 회의록 (2026-09-21)', "Officers' Minutes (2026-09-21)") + '&lt;/a&gt;&lt;/p&gt;&lt;/div&gt;';
+  return page_(inner, backBar_(base));
+}
+
+function renderResources_() {
+  var base = baseUrl_();
+  function linkCard(title, sub, url, btn) {
+    return '&lt;div class="card"&gt;&lt;h2&gt;' + title + '&lt;/h2&gt;' +
+      '&lt;p class="muted" style="margin:0 0 4px"&gt;' + sub + '&lt;/p&gt;' +
+      '&lt;a class="btn" target="_top" href="' + esc_((base ? base + url : url) + lq_()) + '"&gt;' + btn + '&lt;/a&gt;&lt;/div&gt;';
+  }
+  var drive1 = 'https://drive.google.com/drive/u/1/folders/0AOmGRFkjLJp0Uk9PVA';
+  var drive2 = 'https://drive.google.com/drive/u/1/folders/1xtG57CjpGFjclXyt3fN-d6Teb6gFSqAN';
+  var inner = '&lt;h1&gt;' + t_('임원용 자료', 'Officer Resources') + '&lt;/h1&gt;' +
+    '&lt;p class="sub"&gt;' + t_('지금까지 구글 드라이브에 모인 모든 자료를 최대한 보기 쉽게 정리한 자료입니다.', 'Everything gathered in Google Drive over the years, organized for officers.') + '&lt;/p&gt;' +
+    linkCard(t_('신임 임원 첫 30일 체크리스트', 'First 30 Days'), t_('새 임원이 첫 한 달에 챙길 일', 'What new officers do in the first month'), '?page=first30', t_('체크리스트 보기', 'View Checklist')) +
+    linkCard(t_('직책별 인수인계', 'Handover'), t_('직책별 핵심 역할과 인계 항목', 'Role duties and handover notes'), '?page=handover', t_('인수인계 보기', 'View Handover')) +
+    linkCard(t_('연간 운영 · 행사 플레이북', 'Year &amp; Playbook'), t_('연간 고정 일정과 반복 행사 기록', 'Annual rhythm and recurring-event records'), '?page=playbook', t_('플레이북 보기', 'View Playbook')) +
+    linkCard(t_('역대 행사', 'Past Events'), t_('연도별 전체 행사 기록', 'All recorded events by year'), '?page=events', t_('행사 보기', 'View Events')) +
+    linkCard(t_('숫자로 보는 안수집사회', 'In Numbers'), t_('기록으로 본 안수집사회', 'The deacons in numbers'), '?page=numbers', t_('숫자 보기', 'View Numbers')) +
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('업무 링크 모음', 'Work Links') + '&lt;/h2&gt;' +
+    '&lt;p class="muted" style="margin:0 0 4px"&gt;' + t_('임원 업무에 쓰는 공유 폴더', 'Shared folders for officer work') + '&lt;/p&gt;' +
+    '&lt;a class="btn" target="_blank" href="' + drive1 + '"&gt;' + t_('안수집사회 공유 드라이브', 'Deacons Shared Drive') + '&lt;/a&gt;' +
+    '&lt;a class="btn" target="_blank" href="' + drive2 + '"&gt;' + t_('안수집사회장단 폴더', 'Officers Folder') + '&lt;/a&gt;&lt;/div&gt;';
+  return page_(inner, backBar_(base));
+}
+
+function renderNumbers_() {
+  var base = baseUrl_();
+  var evs = readEvents_();
+  var byYr = {};
+  evs.forEach(function (ev) { byYr[ev.yr] = (byYr[ev.yr] || 0) + 1; });
+  var yrs = Object.keys(byYr).sort();
+  var bars = yrs.map(function (y) {
+    return '&lt;div style="display:flex;align-items:center;gap:8px;font-size:12.5px;padding:2.5px 0;"&gt;' +
+      '&lt;span style="min-width:52px;color:var(--mut);"&gt;' + esc_(y) + '&lt;/span&gt;' +
+      '&lt;span style="display:inline-block;height:12px;border-radius:6px;background:#2E5E4E;width:' + (byYr[y] * 9) + 'px;"&gt;&lt;/span&gt;' +
+      '&lt;b&gt;' + byYr[y] + t_('건', '') + '&lt;/b&gt;&lt;/div&gt;';
+  }).join('');
+  function num(v, l, s) {
+    return '&lt;div style="background:#fff;border:1px solid #e7e0cd;border-radius:16px;padding:16px 14px;"&gt;' +
+      '&lt;div style="font-size:29px;font-weight:800;"&gt;' + v + '&lt;/div&gt;' +
+      '&lt;div style="font-size:13.5px;font-weight:700;margin-top:2px;"&gt;' + l + '&lt;/div&gt;' +
+      '&lt;div style="font-size:12px;color:var(--mut);margin-top:2px;line-height:1.5;"&gt;' + s + '&lt;/div&gt;&lt;/div&gt;';
+  }
+  function row(a, b) {
+    return '&lt;p style="margin:0;padding:7px 0;border-bottom:1px solid #e3dccb;font-size:14px;"&gt;' + a +
+      '&lt;b style="float:right;"&gt;' + b + '&lt;/b&gt;&lt;/p&gt;';
+  }
+  var withNotes = evs.filter(function (e) { return e.retro; }).length;
+  var pct = evs.length ? Math.round(withNotes * 100 / evs.length) : 0;
+  var cnt = t_('회', ' times');
+  var inner = '&lt;h1&gt;' + t_('숫자로 보는 안수집사회', 'In Numbers') + '&lt;/h1&gt;' +
+    '&lt;p class="sub"&gt;' + t_('기록으로 남은 안수집사회의 발자취를 숫자로 정리했습니다', 'The deacons in numbers, from the records') + '&lt;/p&gt;' +
+    '&lt;div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;"&gt;' +
+    num(t_('88명', '88'), t_('현재 안수집사', 'Current Deacons'), t_('FY2027 전체 명단 기준', 'FY2027 full roster')) +
+    num(t_('15년', '15 yrs'), t_('남아 있는 임원 기록', 'Years of Officer Records'), 'FY2013 - FY2027') +
+    num(t_('82명', '82'), t_('역대 임원 연인원', 'Officer Terms in Total'), t_('15개 연도 임원 명단 합계', 'Sum of 15 yearly rosters')) +
+    num(t_('8명', '8'), t_('역대 회장', 'Past Presidents'), t_('연임 포함 연인원 15명', '15 terms including re-elections')) +
+    num(t_(evs.length + '건', String(evs.length)), t_('기록된 행사', 'Recorded Events'), t_('FY2013부터 FY2027까지', 'From FY2013 to FY2027')) +
+    num(t_(withNotes + '건', String(withNotes)), t_('회고가 남은 행사', 'Events with Notes'), t_('행사 기록의 ' + pct + '%', pct + '% of event records')) +
+    '&lt;/div&gt;' +
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('연도별 행사 수', 'Events by Year') + '&lt;/h2&gt;' + bars +
+    '&lt;p class="muted" style="font-size:12.5px;margin:8px 0 0;"&gt;' + t_('가장 바쁜 해는 FY2026 (14건), 그 다음이 FY2025 (12건)입니다. 이 숫자는 안수집사회 공유 폴더에서 찾은 자료만으로 집계했습니다. 오래된 해일수록 남은 기록이 적어 행사 수가 적게 보일 수 있습니다.', 'The busiest year was FY2026 (14 events), then FY2025 (12). Counts come only from materials found in the deacons shared folder. Older years have fewer surviving records, so their counts look smaller.') + '&lt;/p&gt;&lt;/div&gt;' +
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('자주 반복된 행사', 'Most Repeated Events') + '&lt;/h2&gt;' +
+    row(t_('당회와의 만찬·만남', 'Meetings with the Session'), '6' + cnt) + row(t_('영성수련회', 'Spiritual Retreat'), '5' + cnt) + row(t_('전교인 함께 걷기', 'All-Church Walk'), '3' + cnt) +
+    row(t_('피크닉', 'Picnic'), '3' + cnt) + row('Fall Family Festival', '3' + cnt) + row(t_('특송', 'Special Music'), '3' + cnt) + '&lt;/div&gt;' +
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('가장 오래 섬긴 임원', 'Longest-Serving Officers') + '&lt;/h2&gt;' +
+    row(t_('윤필홍 (서기·부회장·회장)', 'Phil Hong Yoon (Secretary, VP, President)'), t_('6회 역임', '6 terms')) + row(t_('김현준', 'Christopher Kim'), t_('4회 역임', '4 terms')) + row(t_('김진국 · 김기천 · 신동의', 'Jin Kim, Kichun Kim, Dong-ui Shin'), t_('각 3회 역임', '3 terms each')) + '&lt;/div&gt;' +
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('회계로 본 FY2026', 'FY2026 Finances') + '&lt;/h2&gt;' +
+    row(t_('수입', 'Income'), '$5,410.00') + row(t_('지출', 'Expenses'), '$6,946.52') + row(t_('잔액 (2026.9.17 기준)', 'Balance (as of Sep 17, 2026)'), '$1,433.01') +
+    '&lt;p class="muted" style="font-size:12.5px;margin:8px 0 0;"&gt;' + t_('장부 시작 (2022.10.1) $2,109.77에서 이어진 기록입니다. 자세한 내역은 회계 보고서에 있습니다.', 'The ledger began Oct 1, 2022 at $2,109.77. See the Financial Report for details.') + '&lt;/p&gt;&lt;/div&gt;';
+  return page_(inner, backBar_(base));
+}
+
+function renderFirst30_() {
+  var base = baseUrl_();
+  var WEEKS = [
+    { t: '1주차 — 총회 직후 (구성 확정과 인계)', items: [
+      '임원 구성을 확정한다 — 회장은 총회에서 선출되고, 부회장·총무·서기·회계는 회장이 임명한다 (회칙 제7조)',
+      '전임 회장에게서 회칙을 전달받는다',
+      '임원 전원이 회칙을 정독한다 — 임기 1년(회장 1회 연임 가능), 총회·임시총회 규정, 직책별 임무를 확인한다',
+      '(회계) 전임 회계와 잔금 인수인계 일정을 잡는다 — 수표/Zelle로 이관하고 장부에 기록하는 것이 반복된 실례다',
+      '임원단 공유 드라이브 폴더(안수집사회장단)에 전 임원이 접근할 수 있는지 확인한다 (추정)'] },
+    { t: '2주차 — 첫 임원회와 대외 안내', items: [
+      '첫 임원회를 연다 — 역할 분담 확정, 연간 정기모임 횟수(최근 기준 연 4회)와 큰 행사 일정의 1차 그림을 잡는다',
+      '회원 전체에게 신임 임원진을 소개하고 첫 모임 일정을 안내한다 (회장 담당)',
+      '당회 측 연락 창구에게 연락해 당회와의 저녁식사(만찬회) 날짜 조율을 시작한다 (회장 담당)',
+      '회칙 개정이 필요한 항목이 있는지 임원진이 검토를 시작한다',
+      '공지 채널 담당을 정한다 — 이메일 공지는 회장, 카톡 단체 공지는 총무가 맡은 전례가 있다'] },
+    { t: '3-4주차 — 10월 (사업계획·예산 확정과 첫 행사 준비)', items: [
+      '임시총회(회계년도 첫 월례회)를 준비한다 — 사업계획과 회비·예산(안)을 확정하는 자리다 (회칙 제11조)',
+      '(회계) 연간 예산안을 준비한다',
+      '(회계) 연회비 납부를 회원에게 공지한다 — 금액을 확인하고 가능한 한 빨리 전체 카톡으로 알린다',
+      '전년도 운영 계획을 양식 삼아 올해 운영 계획 초안을 만든다 — 주요 행사와 예산 항목(경조사/선교/구제/교육)을 채운다',
+      'Fall Family Festival(10/31) 준비에 착수한다 — 봉사자 모집과 배정, 사전 준비 모임 참석',
+      '(서기) 회의록 작성·보관 방식을 전임 서기와 맞춘다 — 저장 위치와 파일 이름 규칙 확인 (추정)',
+      '11월 교회 행사(설립기념 떡 나눔 등) 일정을 교회 연간 일정에서 확인한다 (추정)'] }
+  ];
+  var gi = 0;
+  var cards = WEEKS.map(function (w) {
+    var rows = w.items.map(function (t) {
+      var i = gi++;
+      return '&lt;label style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #e3dccb;cursor:pointer;"&gt;' +
+        '&lt;input type="checkbox" class="f30" data-i="' + i + '" style="width:19px;height:19px;margin-top:2px;flex:none;"&gt;' +
+        '&lt;span style="font-size:14.5px;"&gt;' + esc_(t) + '&lt;/span&gt;&lt;/label&gt;';
+    }).join('');
+    return '&lt;div class="card"&gt;&lt;h2&gt;' + esc_(w.t) + '&lt;/h2&gt;' + rows + '&lt;/div&gt;';
+  }).join('');
+  var script = '&lt;script&gt;(function(){var KEY="kcpc-first30-v1";var saved={};' +
+    'try{saved=JSON.parse(localStorage.getItem(KEY)||"{}");}catch(e){}' +
+    '[].forEach.call(document.querySelectorAll(".f30"),function(cb){var i=cb.getAttribute("data-i");' +
+    'if(saved[i])cb.checked=true;' +
+    'cb.addEventListener("change",function(){saved[i]=cb.checked?1:0;try{localStorage.setItem(KEY,JSON.stringify(saved));}catch(e){}});});})();&lt;/script&gt;';
+  var inner = '&lt;h1&gt;' + t_('신임 임원 첫 30일', 'First 30 Days') + '&lt;/h1&gt;' +
+    '&lt;p class="sub"&gt;' + t_('총회 직후부터 10월 중순까지, 주차별 할 일', 'Week by week, from the general assembly through mid-October') + '&lt;/p&gt;' +
+    cards +
+    '&lt;p class="muted" style="font-size:13px;"&gt;' + t_('체크 상태는 이 기기에만 저장됩니다. 근거: 회칙(제7조·제10조·제11조), FY2027 임원 회의록(2026-09-21)의 후속 조치, 지난 연도 운영 패턴.', 'Checkmarks are stored on this device only. Sources: bylaws (Articles 7, 10, 11), FY2027 officers meeting follow-ups (Sep 21, 2026), past years patterns.') + '&lt;/p&gt;' + script;
+  return page_(inner, backBar_(base));
+}
+
+
+
+function renderPlaybookFull_() {
+  var base = baseUrl_();
+  var evs = readEvents_();
+  var THEMES = [
+    ['영성수련회', ['수련회']],
+    ['전교인 함께 걷기', ['걷기']],
+    ['안수집사 피크닉', ['피크닉']],
+    ['당회와의 만찬·식사', ['만찬회', '당회와의 저녁', '당회와의 야유회']],
+    ['Fall Family Festival', ['Fall Family', 'FFF']],
+    ['교회 설립기념 나눔', ['설립', '전복죽', '떡 나눔']],
+    ['신년 특송', ['특송']],
+    ['바자회', ['바자회']],
+    ['노숙자 섬김', ['노숙자']]
+  ];
+  var groups = THEMES.map(function (t) { return { title: t[0], keys: t[1], list: [] }; });
+  var rest = [];
+  evs.forEach(function (ev) {
+    var hit = null;
+    for (var i = 0; i &lt; groups.length &amp;&amp; !hit; i++) {
+      for (var j = 0; j &lt; groups[i].keys.length; j++) {
+        if (ev.nm.indexOf(groups[i].keys[j]) !== -1) { hit = groups[i]; break; }
+      }
+    }
+    if (hit) hit.list.push(ev); else rest.push(ev);
+  });
+  function yrRow(ev) {
+    var meta = [];
+    if (ev.who) meta.push(esc_(ev.who));
+    if (ev.place) meta.push(esc_(ev.place));
+    if (ev.scale) meta.push(esc_(ev.scale));
+    if (ev.budget) meta.push(esc_(ev.budget));
+    var MON2_ = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '&lt;p style="margin:0;padding:8px 0;border-bottom:1px solid #e3dccb;"&gt;' +
+      '&lt;span class="eb" style="margin:0 8px 0 0;"&gt;' + esc_(ev.yr) + (ev.mo ? ' · ' + (LANG_ === 'en' ? (MON2_[parseInt(ev.mo, 10)] || ev.mo) : esc_(ev.mo) + '월') : '') + '&lt;/span&gt;' +
+      '&lt;b&gt;' + esc_(ev.nm) + '&lt;/b&gt;' +
+      (ev.stat === '계획만 확인' ? ' &lt;span style="display:inline-block;padding:1px 8px;border-radius:9px;font-size:11.5px;font-weight:700;background:#fef7e0;color:#9a6700;"&gt;' + t_('계획만 확인', 'Planned only') + '&lt;/span&gt;' : '') +
+      (meta.length ? '&lt;br&gt;&lt;span class="muted" style="font-size:13px;"&gt;' + meta.join(' · ') + '&lt;/span&gt;' : '') +
+      (ev.retro ? '&lt;br&gt;&lt;span style="font-size:13px;color:#5B6B85;"&gt;' + esc_(ev.retro) + '&lt;/span&gt;' : '') + '&lt;/p&gt;';
+  }
+  var cards = groups.filter(function (g) { return g.list.length &gt;= 2; }).map(function (g) {
+    var rows = g.list.slice().sort(function (a, b) { return a.yr &lt; b.yr ? 1 : -1; }).map(yrRow).join('');
+    var THEME_EN_ = { '영성수련회': 'Spiritual Retreat', '전교인 함께 걷기': 'All-Church Walk', '안수집사 피크닉': 'Deacons Picnic', '당회와의 만찬·식사': 'Meals with the Session', '교회 설립기념 나눔': 'Church Anniversary Sharing', '신년 특송': 'New Year Special Music', '바자회': 'Bazaar', '노숙자 섬김': 'Homeless Outreach' };
+    return '&lt;div class="card"&gt;&lt;h2&gt;' + esc_(LANG_ === 'en' ? (THEME_EN_[g.title] || g.title) : g.title) + ' &lt;span style="font-size:14px;color:var(--mut);font-weight:400;"&gt;' + g.list.length + t_('회 기록', ' records') + '&lt;/span&gt;&lt;/h2&gt;' + rows + '&lt;/div&gt;';
+  }).join('');
+  var single = groups.filter(function (g) { return g.list.length === 1; });
+  single.forEach(function (g) { rest.push(g.list[0]); });
+  rest.sort(function (a, b) { return a.yr &lt; b.yr ? 1 : -1; });
+  var restHtml = rest.map(yrRow).join('');
+  var FIXED = [
+    ['10월', '취임 · 첫 임원회 · 임시총회 (사업계획·회비 확정) · Fall Family Festival'],
+    ['11월', '추수감사 모임 · 교회 설립기념 나눔 봉사'],
+    ['1월', '신년 모임 · 당회와의 만찬회 · 분기 회계 보고'],
+    ['4월', '정기모임 · 분기 회계 보고'],
+    ['5월', '전교인 함께 걷기 · 당회 만찬회 (당회 초대, 5-6월)'],
+    ['6월', '피크닉 · 신임 안수집사 환영식 · 분기 회계 보고'],
+    ['9월', '정기총회 (결산 보고 · 회장 선출) · 영성수련회 · 회계 마감']
+  ];
+  var MON3_ = { '10월': 'Oct', '11월': 'Nov', '12월': 'Dec', '1월': 'Jan', '2월': 'Feb', '3월': 'Mar', '4월': 'Apr', '5월': 'May', '6월': 'Jun', '7월': 'Jul', '8월': 'Aug', '9월': 'Sep' };
+  var fixedHtml = '&lt;div style="overflow-x:auto;"&gt;&lt;table style="width:100%;border-collapse:collapse;font-size:13.5px;min-width:430px;"&gt;' +
+    '&lt;tr&gt;&lt;th style="text-align:left;padding:6px 8px;border-bottom:2px solid #E7E2D6;"&gt;' + t_('월', 'Month') + '&lt;/th&gt;&lt;th style="text-align:left;padding:6px 8px;border-bottom:2px solid #E7E2D6;"&gt;' + t_('일정', 'Schedule') + '&lt;/th&gt;&lt;/tr&gt;' +
+    FIXED.map(function (f) {
+      return '&lt;tr&gt;&lt;td style="padding:6px 8px;border-bottom:1px solid #F1EDE0;vertical-align:top;font-weight:700;color:#000000;white-space:nowrap;"&gt;' + (LANG_ === 'en' ? (MON3_[f[0]] || f[0]) : f[0]) + '&lt;/td&gt;' +
+        '&lt;td style="padding:6px 8px;border-bottom:1px solid #F1EDE0;vertical-align:top;"&gt;' + (LANG_ === 'en' &amp;&amp; f[1] === '고정 일정 없음' ? 'No fixed events' : f[1]) + '&lt;/td&gt;&lt;/tr&gt;';
+    }).join('') + '&lt;/table&gt;&lt;/div&gt;';
+  var inner = '&lt;h1&gt;' + t_('연간 운영 · 행사 플레이북', 'Year &amp; Events Playbook') + '&lt;/h1&gt;' +
+    '&lt;p class="sub"&gt;' + t_('위에는 매년 반복되는 고정 일정, 아래에는 반복 행사별 지난 기록입니다', 'Fixed annual schedule on top; recurring-event records below') + '&lt;/p&gt;' +
+    '&lt;div style="background:#EDE9DC;color:#000000;border-radius:14px;padding:11px 14px;font-weight:800;font-size:15px;margin:14px 0 10px;"&gt;' + t_('연간 고정 일정 (10월 - 9월)', 'Annual Fixed Schedule (Oct - Sep)') + '&lt;/div&gt;' +
+    '&lt;div class="card"&gt;' + fixedHtml + '&lt;/div&gt;' +
+    '&lt;div style="background:#DFF2E4;color:#14532D;border-radius:14px;padding:11px 14px;font-weight:800;font-size:15px;margin:16px 0 10px;"&gt;' + t_('행사 플레이북 (반복 행사 기록)', 'Events Playbook (Recurring Events)') + '&lt;/div&gt;' +
+    cards +
+    '&lt;div class="card"&gt;&lt;h2&gt;' + t_('그 밖의 행사', 'Other Events') + ' &lt;span style="font-size:14px;color:var(--mut);font-weight:400;"&gt;' + rest.length + t_('건', ' events') + '&lt;/span&gt;&lt;/h2&gt;' + restHtml + '&lt;/div&gt;';
+  return page_(inner, backBar_(base));
+}
+
+
+function reportSheet_(ss, create) {
+  var sh = ss.getSheetByName('Financial Report') || ss.getSheetByName('Finance Report') || ss.getSheetByName('Report');
+  if (!sh &amp;&amp; create) sh = ss.insertSheet('Financial Report');
+  return sh;
+}
+
+function loadReport_() {
+  var ss = getSs_();
+  var sh = ss &amp;&amp; reportSheet_(ss, false);
+  if (!sh || sh.getLastRow() &lt; 1) return '';
+  return sh.getRange(1, 1, sh.getLastRow(), 1).getValues()
+    .map(function (r) { return String(r[0]).slice(1); }).join('');
+}
+
+function publicReportSheet_(ss, create) {
+  var sh = ss.getSheetByName('Public Report');
+  if (!sh &amp;&amp; create) sh = ss.insertSheet('Public Report');
+  return sh;
+}
+
+function loadPublicReport_() {
+  var ss = getSs_();
+  var sh = ss &amp;&amp; publicReportSheet_(ss, false);
+  if (!sh || sh.getLastRow() &lt; 1) return '';
+  return sh.getRange(1, 1, sh.getLastRow(), 1).getValues()
+    .map(function (r) { return String(r[0]).slice(1); }).join('');
+}
+
+// 비임원용 보고서 아래에 붙는 납부자 사진 벽. 사진은 회원정보 탭(회원에게 이미 공개) 기준.
+var PW_STYLE_ = '&lt;style&gt;' +
+  '.pw{max-width:560px;margin:0 auto;padding:4px 14px 30px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',\'Malgun Gothic\',sans-serif}' +
+  '.pw h2{font-size:17px;margin:0 0 12px;color:#111}' +
+  '.pwG{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}' +
+  '.pwC{text-align:center}' +
+  '.pwI{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block}' +
+  '.pwP{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:1;background:#EDE9DC;border-radius:12px;font-weight:800;color:#7a6a35;font-size:20px}' +
+  '.pwN{font-size:12px;margin-top:4px;color:#1c1c1c}' +
+  '@media (prefers-color-scheme:dark){.pw h2{color:#F2F0EA}.pwN{color:#ECEAE2}.pwP{background:#2B2A24;color:#C9A94E}}' +
+  '&lt;/style&gt;';
+function payerWall_() {
+  try {
+    var rows = readDues_();
+    var paid = rows.filter(function (r) { return !!r.status; });
+    if (!paid.length) return '';
+    var photoOf = {};
+    var pss = getSs_();
+    var psh = pss &amp;&amp; pss.getSheetByName('회원정보');
+    if (psh &amp;&amp; psh.getLastRow() &gt;= 2) {
+      psh.getRange(2, 1, psh.getLastRow() - 1, 4).getValues().forEach(function (r) {
+        var key = String(r[0] || '').trim().replace(/\d+$/, '');
+        var img = String(r[3] || '').replace(/\s+/g, '');
+        if (key &amp;&amp; img) photoOf[key] = img;
+      });
+    }
+    var cells = paid.map(function (r) {
+      var img = photoOf[String(r.name).replace(/\d+$/, '')];
+      var ph = img
+        ? '&lt;img class="pwI" src="data:image/jpeg;base64,' + img + '" alt=""&gt;'
+        : '&lt;span class="pwP"&gt;' + esc_(String(r.name).replace(/\d+$/, '').charAt(0)) + '&lt;/span&gt;';
+      return '&lt;div class="pwC"&gt;&lt;div&gt;' + ph + '&lt;/div&gt;&lt;div class="pwN"&gt;' + esc_(r.name) + '&lt;/div&gt;&lt;/div&gt;';
+    }).join('');
+    return PW_STYLE_ +
+      '&lt;div class="pw"&gt;' +
+      '&lt;h2&gt;' + t_('회비 내주신 분들 (' + paid.length + '명)', 'Members Who Paid (' + paid.length + ')') + '&lt;/h2&gt;' +
+      '&lt;div class="pwG"&gt;' + cells + '&lt;/div&gt;&lt;/div&gt;';
+  } catch (e) { console.error('payer wall failed: ' + e); return ''; }
+}
+
+// 비임원용 회계 보고서: 공개 보고서 내용 + 납부자 사진. 명단(Allowlist) 회원 누구나 열람 가능.
+function memberReportPage_() {
+  var base = baseUrl_();
+  var barInner = '&lt;a target="_top" style="color:#fff;text-decoration:none" href="' + esc_(base + (LANG_ === 'en' ? '?lang=en' : '')) + '"&gt;' + t_('&amp;larr; 대시보드', '&amp;larr; Dashboard') + '&lt;/a&gt;';
+  var back = '&lt;style&gt;@media print{#kcpcBar{display:none!important}}&lt;/style&gt;' + PUB_DARK_ +
+    '&lt;div id="kcpcBar" style="background:#000000;padding:10px 14px;font-family:sans-serif;font-size:14px;position:sticky;top:0;z-index:60;box-shadow:0 2px 8px rgba(31,53,86,.18);overflow:hidden;"&gt;' + barInner + '&lt;/div&gt;';
+  var html;
+  try {
+    html = loadPublicReport_();
+    if (!html) {
+      return wrap_(page_('&lt;h1&gt;' + t_('회계 보고서', 'Financial Report') + '&lt;/h1&gt;&lt;p&gt;' + t_('보고서가 아직 준비되지 않았습니다.', 'The report is not available yet.') + '&lt;/p&gt;', backBar_(base)));
+    }
+  } catch (err) {
+    console.error('member report failed: ' + err);
+    return wrap_(page_('&lt;h1&gt;' + t_('회계 보고서', 'Financial Report') + '&lt;/h1&gt;&lt;p&gt;' + t_('보고서를 불러오지 못했습니다. ', 'Could not load the report. Please contact ') + esc_(CONTACT_EMAIL) + t_(' 로 알려 주세요.', '.') + '&lt;/p&gt;', backBar_(base)));
+  }
+  // 회원 페이지에서는 보고서의 글자 명단을 사진 벽으로 대체한다 (같은 명단 중복 제거)
+  html = html.replace(/&lt;div class="card"&gt;\s*&lt;h2[^&gt;]*&gt;[^&lt;]*회비 납부 명단[\s\S]*?(?=&lt;details class="card" id="txBox"&gt;)/, '');
+  var wall = payerWall_();
+  if (/&lt;body[^&gt;]*&gt;/i.test(html)) {
+    html = html.replace(/&lt;body[^&gt;]*&gt;/i, function (m) { return m + back; });
+  } else {
+    html = back + html;
+  }
+  // 전체 거래 내역은 맨 마지막으로: 사진 벽 뒤, 푸터 앞으로 옮긴다
+  var txBlock = '';
+  var txm = html.match(/&lt;details class="card" id="txBox"&gt;[\s\S]*?&lt;\/details&gt;/);
+  if (txm) { txBlock = txm[0]; html = html.replace(txBlock, ''); }
+  var tail = wall + txBlock;
+  if (tail) {
+    // 사진 벽과 거래 내역은 보고서 푸터 앞에 넣는다 (푸터가 페이지 맨 아래에 오도록)
+    if (/&lt;footer&gt;/i.test(html)) html = html.replace(/&lt;footer&gt;/i, tail + '&lt;footer&gt;');
+    else if (/&lt;\/body&gt;/i.test(html)) html = html.replace(/&lt;\/body&gt;/i, tail + '&lt;/body&gt;');
+    else html += tail;
+  }
+  return HtmlService.createHtmlOutput(html)
+    .setTitle('KCPC 안수집사회 회계 보고서 (FY2027)')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function printEligible_(email) {
+  try {
+    var em = String(email || '').toLowerCase().trim();
+    if (!em) return false;
+    var cur = readOfficers_();
+    for (var i = 0; i &lt; cur.length; i++) {
+      if (String(cur[i].role || '').trim() === '회장' &amp;&amp; String(cur[i].em || '').toLowerCase().trim() === em) return true;
+    }
+    var past = readPastOfficers_(true);
+    var names = {};
+    past.forEach(function (r) { if (String(r.role || '').trim() === '회장') names[String(r.ko || '').trim().replace(/\d+$/, '')] = true; });
+    if (!Object.keys(names).length) return false;
+    var ss = getSs_();
+    var ish = ss &amp;&amp; ss.getSheetByName('회원정보');
+    if (ish &amp;&amp; ish.getLastRow() &gt;= 2) {
+      var iv = ish.getRange(2, 1, ish.getLastRow() - 1, 2).getValues();
+      for (var j = 0; j &lt; iv.length; j++) {
+        var key = String(iv[j][0] || '').trim().replace(/\d+$/, '');
+        if (key &amp;&amp; names[key] &amp;&amp; String(iv[j][1] || '').toLowerCase().trim() === em) return true;
+      }
+    }
+  } catch (e) {}
+  return false;
+}
+
+function reportPage_(fromDash, email) {
+  var base = baseUrl_();
+  var eligible = printEligible_(email);
+  var barInner = '';
+  barInner += '&lt;a target=\"_top\" style=\"color:#fff;text-decoration:none\" href=\"' + esc_(base + (LANG_ === 'en' ? '?lang=en' : '')) + '\"&gt;' + t_('&amp;larr; 대시보드', '&amp;larr; Dashboard') + '&lt;/a&gt;';
+  if (eligible) barInner += '&lt;button type=\"button\" onclick=\"window.print()\" style=\"float:right;background:#fff;color:#000000;border:0;border-radius:8px;padding:5px 12px;font-family:sans-serif;font-size:13px;font-weight:700;cursor:pointer;\"&gt;' + '인쇄 · PDF 저장 · Print · Save PDF' + '&lt;/button&gt;';
+  var back = '&lt;style&gt;@media print{#kcpcBar{display:none!important}}&lt;/style&gt;' + OFF_DARK_ +
+    '&lt;div id=\"kcpcBar\" style=\"background:#000000;padding:10px 14px;font-family:sans-serif;font-size:14px;position:sticky;top:0;z-index:60;box-shadow:0 2px 8px rgba(31,53,86,.18);overflow:hidden;\"&gt;' + barInner + '&lt;/div&gt;';
+  var html;
+  try {
+    html = loadReport_();
+    if (!html) {
+      return wrap_(page_('&lt;h1&gt;' + t_('회계 보고서', 'Financial Report') + '&lt;/h1&gt;&lt;p&gt;' + t_('보고서가 아직 준비되지 않았습니다.', 'The report is not available yet.') + '&lt;/p&gt;', backBar_(base)));
+    }
+  } catch (err) {
+    console.error('report failed: ' + err);
+    return wrap_(page_('&lt;h1&gt;' + t_('회계 보고서', 'Financial Report') + '&lt;/h1&gt;&lt;p&gt;' + t_('보고서를 불러오지 못했습니다. ', 'Could not load the report. Please contact ') + esc_(CONTACT_EMAIL) + t_(' 로 알려 주세요.', '.') + '&lt;/p&gt;', backBar_(base)));
+  }
+  if (/&lt;body[^&gt;]*&gt;/i.test(html)) {
+    html = html.replace(/&lt;body[^&gt;]*&gt;/i, function (m) { return m + back; });
+  } else {
+    html = back + html;
+  }
+  return HtmlService.createHtmlOutput(html)
+    .setTitle('KCPC 안수집사회 회계 보고서')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+</code></pre>
+<footer><p>© 2026 Young Ma Studio</p></footer>
+</body>
+</html>
