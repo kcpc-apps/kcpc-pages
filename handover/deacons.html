@@ -48,7 +48,7 @@ ul.toc li{margin:3px 0}
 <li>코드 버전: v90 / Apps Script Version 162 (2026-12-26, 후임자 UAT로 Claude Code가 제작·푸시하고 GitHub Actions가 자동 배포. 홈에 특새 안내 카드 추가, 나머지는 v86과 같음)</li>
 <li>내용: 신년 특송 카드 (예배 횟수 표시 포함)</li>
 <li>라이브 주소: https://tinyurl.com/kcpc-deacons</li>
-<li>배포 방식: GitHub Actions 자동 배포 (2026-12-26 구축) — main에 Code.gs가 올라가면 자동 배포됩니다. 토큰은 youngmin.ma@kcpc.org (임시, 인계 시 deacon.mng@kcpc.org로 교체 예정)</li>
+<li>배포 방식: PR 결재 + GitHub Actions 자동 배포 (2026-12-26 도입) — 코드 변경은 브랜치에서 작업해 PR로만 main에 병합하고, 병합이 곧 승인 기록입니다. 병합되면 자동 배포됩니다. 토큰은 youngmin.ma@kcpc.org (임시, 인계 시 deacon.mng@kcpc.org로 교체 예정)</li>
 <li>직전 안정 버전: v86 / Version 161</li>
 </ul>
 <h2>FY2027 숫자 (정산 완료 기준)</h2>
@@ -170,6 +170,9 @@ START-HERE의 읽는 순서대로 읽고, 현재 상태(라이브 버전, 회비
 <p>토큰 주인: 현재 youngmin.ma@kcpc.org이며 임시 상태입니다. 토큰이 만료되거나 무효가 되면 자동 배포가 실패합니다. 그 경우 토큰 주인 계정으로 clasp login을 다시 받아 secret을 교체합니다. 인계 시에는 공용 계정 deacon.mng@kcpc.org로 로그인해 받은 토큰으로 교체합니다 (그 계정의 로그인 정보가 아직 없어 미실행).</p>
 <p>주의: 자동 배포에서는 main에 Code.gs를 올리는 것 자체가 곧 라이브 배포입니다. 올리기 전에 5장의 배포 소스 확인과 하네스 검증을 반드시 먼저 끝냅니다.</p>
 <p>기존 로컬 경로(deploy.sh)도 그대로 남아 있습니다. 로컬 환경에서 직접 배포할 때는 5장 절차를 따릅니다.</p>
+<h3>5-3. PR 방식 (결재)</h3>
+<p>코드 변경은 결재를 거칩니다 (2026-12-26 도입). main에 직접 푸시하지 않습니다. 브랜치에서 작업해 풀 리퀘스트(PR)로 올리고, 병합하는 방식으로만 main에 반영합니다. main 직접 푸시는 저장소 브랜치 보호로 막혀 있습니다.</p>
+<p>병합이 곧 승인 기록입니다. 일상 변경은 회계가 병합하고, 회계가 위임한 Muse가 대신 병합할 수 있습니다. 구조 변경은 임원 과반 승인을 먼저 받은 뒤에 병합합니다. PR이 병합되면 위 5-2장의 자동 배포가 나갑니다. Code.gs PR이 열리면 CODEOWNERS 설정으로 회계(youngmma)에게 자동으로 알림이 갑니다. 긴급 시 브랜치 보호 우회는 저장소 소유자만 할 수 있고, 사유를 CHANGELOG에 남깁니다. 기존 deploy.sh의 GitHub 직접 푸시는 이 보호에 막히므로, 코드 변경의 정본 경로는 브랜치 + PR입니다.</p>
 <h2>6. 문제 복구 (롤백)</h2>
 <p>배포가 잘못되면 Apps Script에서 직전 안정 버전으로 재배포하면 즉시 되돌아갑니다. 직전 안정 버전은 STATUS.md와 CHANGELOG에 기록돼 있습니다. 시트 숫자를 잘못 바꿨으면 CHANGELOG와 원장 기록을 보고 되돌립니다. 시트 전체 사고 시의 복원 절차는 RESTORE.md를 따릅니다.</p>
 <h2>7. 계정과 비밀값</h2>
@@ -342,6 +345,13 @@ Condolence gift advance</li>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>2026-12-26</td>
+<td>PR 방식 도입</td>
+<td>코드 변경 방식을 PR(풀 리퀘스트) 결재로 전환 — 브랜치에서 작업해 PR로만 main에 병합하고, main 직접 푸시는 브랜치 보호로 차단. 병합이 곧 승인 기록 (일상 변경은 회계 또는 위임받은 Muse, 구조 변경은 임원 과반 승인 뒤 병합). 병합되면 GitHub Actions 자동 배포. CODEOWNERS로 Code.gs PR은 회계(youngmma)에게 자동 알림. 긴급 우회는 저장소 소유자만 가능하고 사유를 CHANGELOG에 기록. SOP 5-3장 신설</td>
+<td>회계</td>
+<td>사용자(회계) 지시</td>
+</tr>
 <tr>
 <td>2026-12-26</td>
 <td>v90 배포 (Version 162)</td>
