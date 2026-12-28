@@ -10,9 +10,7 @@
 body{font-family:-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;
  margin:0 auto;max-width:880px;padding:24px 18px 48px;line-height:1.65;font-size:16px;
  background:#fff;color:#1c1c1c}
-@media (prefers-color-scheme:dark){body{background:#17181a;color:#e8e6e0}
- a{color:#8ec1ff} code,pre{background:#26282c} th,td{border-color:#444}
- nav.top{border-color:#444} section.doc{border-color:#444}}
+
 a{color:#0b57d0}
 nav.top{display:flex;gap:14px;flex-wrap:wrap;border-bottom:2px solid #e7e2d6;padding-bottom:10px;margin-bottom:20px;font-weight:600}
 nav.top a{text-decoration:none}
@@ -30,6 +28,9 @@ section.doc{border-top:3px solid #e7e2d6;margin-top:44px;padding-top:8px}
 footer{margin-top:56px;border-top:1px solid #e7e2d6;padding-top:12px;font-size:13px;opacity:.75;text-align:center}
 ul.toc li{margin:3px 0}
 .src{font-size:13px;opacity:.75}
+@media (prefers-color-scheme:dark){body{background:#17181a;color:#e8e6e0}
+ a{color:#8ec1ff} code,pre{background:#26282c} th,td{border-color:#444}
+ nav.top{border-color:#444} section.doc{border-color:#444}}
 </style>
 </head>
 <body>
@@ -68,17 +69,23 @@ ul.toc li{margin:3px 0}
 <li>SOP 시범 검수 (서기 정요셉) — 미실행</li>
 </ul></section><section class="doc" id="start-here"><h1>이어받기 안내 — 다른 사람이 이 작업을 다시 시작하는 법</h1>
 <p>기준일: 2026-12-28</p>
-<p>이 문서는 안수집사회 대시보드 하나만을 위한 시작 안내입니다. 후임 회계, 서기 등 안수집사회 대시보드 작업을 이어받는 사람이 읽습니다. (순장 서포트 앱은 담당 팀이 따로 있고, 그 앱의 시작 문서는 그쪽 저장소에 따로 있습니다. 이 문서를 읽는 사람은 순장 앱을 알 필요가 없습니다.)</p>
-<h2>쓰는 법 — 이 문서 하나로 시작합니다</h2>
-<p>이 문서의 주소를 검증된 AI 도구인 Muse(주 도구)나 Claude Code(예비 도구)에게 주고, 아래 한 줄만 붙여 넣으면 됩니다. 나머지는 AI가 이 문서에 적힌 순서대로 알아서 합니다. 다른 AI(ChatGPT, Gemini 등)는 2026-12-26 인수인계 시험에서 끝까지 해내지 못했으니 쓰지 마세요.</p>
-<pre><code>이 문서를 읽고, 적힌 순서대로 시작해줘: https://docs.google.com/document/d/1Z2ErM4MmDMrYq8z8TZuJmoROwIcTpqTDcA86Mv7V0ew/edit
-</code></pre>
+<h2>사람이 읽는 부분 (여기까지만 읽으면 됩니다)</h2>
+<ul>
+<li>이 문서는 안수집사회 대시보드를 이어받는 사람을 위한 것입니다. 순장 서포트 앱은 담당 팀이 따로 있고, 이 문서를 읽는 사람은 알 필요가 없습니다.</li>
+<li>시작은 한 줄이면 됩니다. 아래 한 줄을 Muse(주 도구)나 Claude Code(예비 도구)에 붙여 넣으세요. 나머지는 AI가 알아서 합니다. 다른 AI(ChatGPT, Gemini 등)는 2026-12-26 인수인계 시험에서 끝까지 해내지 못했으니 쓰지 마세요.</li>
+</ul>
+<p>이 문서를 읽고, 적힌 순서대로 시작해줘: https://docs.google.com/document/d/1Z2ErM4MmDMrYq8z8TZuJmoROwIcTpqTDcA86Mv7V0ew/edit</p>
+<ul>
+<li>교회 계정, 비밀번호 같은 인계에 필요한 것은 현재 담당에게서 직접 받습니다. 현재 담당: 회계 마영민 (youngmin.ma@kcpc.org). 공용 문의: deacon.mng@kcpc.org</li>
+<li>급히 현황만 보려면 라이브 화면 https://tinyurl.com/kcpc-deacons 와 공개 회계보고 https://kcpc-apps.github.io/kcpc-pages/fy2027-report/ 를 여세요.</li>
+</ul>
+<h2>여기서부터는 AI가 읽는 부분입니다</h2>
+<p>사람은 읽지 않아도 됩니다. AI는 이 문서 전체를 읽고 아래 순서대로 시작합니다.</p>
 <ul>
 <li>문서 주소는 두 곳에 있습니다. 교회 드라이브 공유 폴더 03_SOP의 Google 문서 "START-HERE", 그리고 GitHub 저장소 kcpc-deacons-dashboard의 루트 파일 START-HERE.md. 내용은 같습니다.</li>
+<li>후임자에게는 시작 QR을 건네는 것으로 충분합니다. QR 파일은 저장소 루트의 qr-start-here.png이고, 찍으면 로그인 없이 열리는 인계 페이지의 이 문서 자리로 바로 갑니다.</li>
 <li>AI가 문서를 열려면 교회 계정(kcpc.org) 로그인이나 저장소 연결이 필요할 수 있습니다. AI가 열지 못한 문서가 있으면, AI는 추측하지 말고 무엇을 열지 못했는지 먼저 말해야 합니다.</li>
-<li>사람이 직접 해도 됩니다. 그 경우에도 순서는 이 문서와 같습니다.</li>
 </ul>
-<p>현재 담당: 회계 마영민 (youngmin.ma@kcpc.org). 인계와 비밀값 전달은 현재 담당에게서 직접 받습니다. 공용 문의: deacon.mng@kcpc.org</p>
 <h2>1. 먼저 필요한 것 (계정과 접근)</h2>
 <ul>
 <li>교회 Google 계정 (kcpc.org) — 대시보드와 기준본 폴더에 들어가는 열쇠입니다.</li>
@@ -101,8 +108,7 @@ ul.toc li{margin:3px 0}
 <p><strong>상태 파악 지름길 (문서 2개면 끝)</strong>: ① 이 문서 ② STATUS.md. 라이브 버전과 현재 숫자는 이 두 개만으로 파악이 끝납니다. 급히 현황만 확인할 때는 여기서 멈추면 됩니다.</p>
 <p><strong>전체 순서 (문서 6개, 작업을 맡을 때)</strong>: ① 이 문서 ② STATUS.md (라이브 버전과 현재 숫자) ③ SOP.md (작업 절차) ④ AI-INSTRUCTIONS.md (시스템 구성과 절대 규칙) ⑤ CHANGELOG.md (최근 변경과 직전 안정 버전) ⑥ BACKLOG.md (남은 일과 미결 항목). 실제로 작업을 시작하기 전에는 여섯 개를 다 읽습니다. 저장소의 README.md는 식별자와 문서 목록을 담은 색인입니다.</p>
 <p>라이브 버전과 현재 숫자의 정본은 STATUS.md이고, 최근 변경의 정본은 CHANGELOG.md입니다 (공유 드라이브의 CHANGELOG 문서는 임원이 읽는 사본입니다).</p>
-<h2>4. AI 도구로 시작하는 법 (Muse, Claude Code)</h2>
-<p>AI는 아래 순서대로 합니다.</p>
+<h2>4. AI가 따라야 할 시작 순서</h2>
 <ol>
 <li>이 문서를 끝까지 읽습니다.</li>
 <li>3장의 읽는 순서대로 나머지 문서를 읽습니다.</li>
@@ -110,7 +116,7 @@ ul.toc li{margin:3px 0}
 <li>현재 상태, 라이브 버전, 아직 결정되지 않은 항목을 요약해 보고합니다.</li>
 <li>사용자가 지시할 때까지 아무것도 바꾸지 않습니다. 배포, 발송, 설정 변경도 하지 않습니다.</li>
 </ol>
-<p>저장소 접근을 연결할 수 없는 환경이면, 새 대화를 열고 위 문서들을 첨부한 뒤 아래 첫 지시문을 그대로 보냅니다.</p>
+<p>저장소 접근을 연결할 수 없는 환경이면, 문서들을 첨부한 뒤 아래 첫 지시문을 그대로 보냅니다.</p>
 <pre><code>첨부한 문서들은 KCPC 안수집사회 대시보드의 운영 패키지입니다.
 START-HERE의 읽는 순서대로 읽고, 현재 상태(라이브 버전, 회비 납부 인원, 총액, 은행 잔액)를 요약해 주세요.
 제가 지시할 때까지 아무것도 바꾸지 마세요. 문서에 적힌 절대 규칙은 항상 지켜 주세요.
@@ -154,6 +160,14 @@ START-HERE의 읽는 순서대로 읽고, 현재 상태(라이브 버전, 회비
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>2026-12-28</td>
+<td>시작 문서 앞부분 개편</td>
+<td>START-HERE를 사람용 앞부분(한 줄 시작법만)과 AI용 본문으로 나눔 — 사람이 읽는 부분은 처음에 짧게, 나머지는 "AI가 읽는 부분"으로 표시. 인계 페이지의 다크모드에서 코드 상자 글자가 안 보이던 문제도 함께 수정 (kcpc-pages)</td>
+<td>회계</td>
+<td>사용자(회계) 지시</td>
+</tr>
+
 <tr>
 <td>2026-12-28</td>
 <td>시작 문서 분리</td>
