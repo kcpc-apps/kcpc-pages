@@ -10,9 +10,6 @@
 body{font-family:-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;
  margin:0 auto;max-width:880px;padding:24px 18px 48px;line-height:1.65;font-size:16px;
  background:#fff;color:#1c1c1c}
-@media (prefers-color-scheme:dark){body{background:#17181a;color:#e8e6e0}
- a{color:#8ec1ff} code,pre{background:#26282c} th,td{border-color:#444}
- nav.top{border-color:#444} section.doc{border-color:#444}}
 a{color:#0b57d0}
 nav.top{display:flex;gap:14px;flex-wrap:wrap;border-bottom:2px solid #e7e2d6;padding-bottom:10px;margin-bottom:20px;font-weight:600}
 nav.top a{text-decoration:none}
@@ -28,8 +25,14 @@ blockquote{border-left:4px solid #f26a1b;margin:12px 0;padding:4px 14px;color:in
 section.doc{border-top:3px solid #e7e2d6;margin-top:44px;padding-top:8px}
 .summary{background:rgba(242,106,27,.08);border:1px solid #f26a1b;border-radius:12px;padding:6px 20px 14px;margin:18px 0}
 footer{margin-top:56px;border-top:1px solid #e7e2d6;padding-top:12px;font-size:13px;opacity:.75;text-align:center}
+.copyline{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;margin:12px 0}
+.copyline p{margin:0;flex:1;min-width:240px}
+.copyline button{font:inherit;font-size:14px;padding:4px 16px;border-radius:999px;border:1px solid #d8d2c2;background:#f3f0e8;color:#1c1c1c;cursor:pointer;white-space:nowrap}
 ul.toc li{margin:3px 0}
 .src{font-size:13px;opacity:.75}
+@media (prefers-color-scheme:dark){body{background:#17181a;color:#e8e6e0}
+ a{color:#8ec1ff} code,pre{background:#26282c} th,td{border-color:#444}
+ nav.top{border-color:#444} section.doc{border-color:#444} .copyline button{background:#26282c;color:#e8e6e0;border-color:#444}}
 </style>
 </head>
 <body>
@@ -40,6 +43,18 @@ ul.toc li{margin:3px 0}
 <a href="../fy2027-report/">공개 회계보고</a>
 </nav>
 <h1>순장 서포트 앱 — 운영 문서</h1><p>정본은 GitHub 저장소 <a href="https://github.com/kcpc-apps/kcpc-soonjang">kcpc-apps/kcpc-soonjang</a>의 문서입니다. 이 페이지는 로그인 없이 읽을 수 있게 만든 공개 사본입니다.</p><h2>목차</h2><ul class="toc"><li><a href="#start-here">이어받기 안내 (START-HERE) 전문</a></li><li><a href="#plan-summary">플랜 요약 절 (PLAN 맨 앞, 현재 상태의 정본) 전문</a></li><li><a href="#plan-toc">플랜 전체 목차</a></li><li><a href="#handover">인수인계 체크리스트 (HANDOVER) 전문</a></li></ul><section class="doc" id="start-here"><h1>이어받기 안내 (START-HERE) — 순장 서포트 앱</h1>
+<h2>사람이 읽는 부분 (여기까지만 읽으면 됩니다)</h2>
+<ul>
+<li>이 문서는 순장 서포트 앱을 이어받는 사람을 위한 것입니다. 안수집사회 대시보드는 담당 팀이 따로 있고, 이 문서를 읽는 사람은 알 필요가 없습니다.</li>
+<li>시작은 한 줄이면 됩니다. 아래 한 줄을 Muse(주 도구)나 Claude Code(예비 도구)에 붙여 넣으세요. 나머지는 AI가 알아서 합니다. 다른 AI(ChatGPT, Gemini 등)는 2026-12-26 인수인계 시험에서 끝까지 해내지 못했으니 쓰지 마세요.</li>
+</ul>
+<div class="copyline"><p id="start-line">이 문서를 읽고, 적힌 순서대로 시작해줘: https://github.com/kcpc-apps/kcpc-soonjang/blob/main/START-HERE.md</p><button type="button" onclick="var b=this,t=document.getElementById('start-line').innerText;function done(){b.textContent='복사됨';setTimeout(function(){b.textContent='복사'},1500)}function fb(){var ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){}document.body.removeChild(ta)}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done).catch(fb)}else{fb()}">복사</button></div>
+<ul>
+<li>교회 계정, 비밀번호 같은 인계에 필요한 것은 현재 담당에게서 직접 받습니다. 현재 담당: 마영민 (youngmin.ma@kcpc.org, 목양사역원 소그룹훈련부)</li>
+<li>급히 현황만 보려면 라이브 화면 https://tinyurl.com/kcpc-soonjang 를 여세요. (교회 계정 로그인과 승인된 명단 등록이 있어야 화면이 열립니다)</li>
+</ul>
+<h2>여기서부터는 AI가 읽는 부분입니다</h2>
+<p>사람은 읽지 않아도 됩니다. AI는 이 문서 전체를 읽고 아래 순서대로 시작합니다.</p>
 <p>기준일: 2026-12-28</p>
 <p>이 문서는 순장 서포트 앱 하나만을 위한 시작 안내입니다. 이 앱을 처음 맡은 사람이 이 문서부터 읽으면 됩니다. 이 앱을 만들던 사람이 없어도, 이 저장소만으로 운영을 이어받는 것이 목표입니다. (안수집사회 대시보드는 담당 팀이 따로 있고, 그 앱의 시작 문서는 그쪽 저장소에 따로 있습니다. 이 문서를 읽는 사람은 안수집사회 대시보드를 알 필요가 없습니다.)</p>
 <h2>쓰는 법 — 이 문서 하나로 시작합니다</h2>
