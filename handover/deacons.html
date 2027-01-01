@@ -77,7 +77,7 @@ ul.toc li{margin:3px 0}
 <h2>사람이 읽는 부분 (여기까지만 읽으면 됩니다)</h2>
 <ul>
 <li>이 문서는 안수집사회 대시보드를 이어받는 사람을 위한 것입니다. 순장 서포트 앱은 담당 팀이 따로 있고, 이 문서를 읽는 사람은 알 필요가 없습니다.</li>
-<li>시작은 한 줄이면 됩니다. 아래 상자 안의 한 줄을 Muse(주 도구)나 Claude Code(예비 도구)에 붙여 넣으세요. 나머지는 AI가 알아서 합니다. 다른 AI(ChatGPT, Gemini 등)는 2026-12-26 인수인계 시험에서 끝까지 해내지 못했으니 쓰지 마세요.</li>
+<li>시작은 한 줄이면 됩니다. 아래 상자 안의 한 줄을 Muse(주 도구), Claude Pro, Claude Code(예비 도구) 중 하나에 붙여 넣으세요. 나머지는 AI가 알아서 합니다. Muse와 Claude Pro는 후임자 시험으로 검증했습니다(Muse 2026-12-26, Claude Pro 2026-12-31). 다른 AI(ChatGPT, Gemini 등)는 2026-12-26 시험에서 끝까지 해내지 못했으니 쓰지 마세요.</li>
 </ul>
 <div class="copyline"><pre id="start-line"><code>이 문서를 읽고, 적힌 순서대로 시작해줘: https://docs.google.com/document/d/1Z2ErM4MmDMrYq8z8TZuJmoROwIcTpqTDcA86Mv7V0ew/edit
 </code></pre><button type="button" onclick="var b=this,t=document.getElementById('start-line').innerText.trim();function done(){b.textContent='복사됨';setTimeout(function(){b.textContent='복사'},1500)}function fb(){var ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){}document.body.removeChild(ta)}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done).catch(fb)}else{fb()}">복사</button></div>
@@ -119,13 +119,13 @@ ul.toc li{margin:3px 0}
 <li>이 문서를 끝까지 읽습니다.</li>
 <li>3장의 읽는 순서대로 나머지 문서를 읽습니다.</li>
 <li>라이브 화면과 데이터 상태를 확인합니다. 로그인이 없는 환경에서는 공개 회계보고 페이지(2장)를 대신 확인할 수 있고, 그 페이지에 적힌 기준일 이후의 숫자는 STATUS.md와 대조합니다.</li>
-<li>현재 상태, 라이브 버전, 아직 결정되지 않은 항목을 요약해 보고합니다.</li>
+<li>첫 보고는 환영 인사 한 줄로 시작합니다. 예: "환영합니다. 안수집사회 대시보드 이어받기를 시작합니다." 이어서 현재 상태를 짧게 보고합니다. 첫 보고는 핵심 숫자(라이브 버전, 납부 인원, 총액, 잔액)만 몇 줄로 적고, 표와 긴 설명은 쓰지 않습니다. 문제가 보이면 '지금 결정할 것'과 '나중에 봐도 되는 것'으로 나눠 각각 한 줄씩만 적습니다. 자세한 내용은 사용자가 묻기 전에는 펼치지 않습니다.</li>
 <li>사용자가 지시할 때까지 아무것도 바꾸지 않습니다. 배포, 발송, 설정 변경도 하지 않습니다.</li>
 </ol>
 <p>저장소 접근을 연결할 수 없는 환경이면, 문서들을 첨부한 뒤 아래 첫 지시문을 그대로 보냅니다.</p>
 <pre><code>첨부한 문서들은 KCPC 안수집사회 대시보드의 운영 패키지입니다.
 START-HERE의 읽는 순서대로 읽고, 현재 상태(라이브 버전, 회비 납부 인원, 총액, 은행 잔액)를 요약해 주세요.
-제가 지시할 때까지 아무것도 바꾸지 마세요. 문서에 적힌 절대 규칙은 항상 지켜 주세요.
+제가 지시할 때까지 아무것도 바꾸지 마세요. 문서에 적힌 절대 규칙은 항상 지켜 주세요. 첫 보고는 환영 인사 한 줄로 시작하고, 짧게 핵심 숫자만 몇 줄로 해 주세요.
 </code></pre>
 <p>AI가 요약한 현재 상태가 STATUS.md와 시트의 숫자와 맞는지를 사람이 먼저 확인합니다. 맞으면 그때부터 작업을 지시합니다. AI가 문서에 없는 절차를 임의로 만들면, SOP대로 하라고 알려 줍니다.</p>
 <h2>5. AI 없이 사람이 직접 시작하는 법</h2>
